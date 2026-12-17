@@ -56,18 +56,17 @@ const financeSteps = [
     "回执中的申请与流水均来自同一笔业务",
   ),
 ];
-const financingPaymentStep = step(
-  "payment",
-  "使用放款资金办理付款",
-  "放款资金进入财务后，还需要选择一笔应付款发起支付。支付成功会形成支付交易、财务支出、自动对账和风险记录，完整体现资金从融资到使用的去向。",
-  "财务经办人、企业管理员",
-  ["已放款融资申请号", "关联应付款与付款用途", "支付确认及渠道回执"],
-  "已使用本笔放款完成至少一笔付款，并查到支付交易与财务支出流水",
-);
+export function hasProcessDraft(record) {
+  return Boolean(record && [
+    record.sourceId, record.needId, record.applicationId, record.orderId,
+    record.eventId, record.investmentId, record.fundingId, record.amount,
+    record.purpose, record.operatorName, record.operatorPhone, record.operatorDepartment,
+    record.sourceReviewed, record.termsReviewed, record.manual,
+  ].some(Boolean));
+}
 export const processDefinitions = {
   payment: {
     title: "应付款结算",
-    summary: "付款订单确认 → 提交付款 → 管理员确认入账 → 对账、风险与回执",
     steps: [
       step(
         "source",
@@ -105,7 +104,6 @@ export const processDefinitions = {
   },
   cashflow: {
     title: "现金缺口融资",
-    summary: "财务缺口识别 → 融资申请与放款 → 付款使用 → 支付对账与风险核验",
     steps: [
       step(
         "source",
@@ -115,15 +113,11 @@ export const processDefinitions = {
         ["收支计划", "预测假设", "资金用途"],
         "已确认融资依据，或选择一笔已有需求",
       ),
-      ...financeSteps.slice(0, -1),
-      financingPaymentStep,
-      financeSteps.at(-1),
+      ...financeSteps,
     ],
   },
   receivable: {
     title: "应收账款融资",
-    summary:
-      "债权核验、需求评估与申请提交 → 管理员批准 → 放款入账 → 回执",
     steps: [
       step(
         "intake",
@@ -143,7 +137,6 @@ export const processDefinitions = {
   },
   equity: {
     title: "股权认购与入账",
-    summary: "选择融资轮次 → 核对条款与认购 → 系统认购 → 财务回执",
     steps: [
       step(
         "source",
@@ -267,8 +260,6 @@ export function processStepGate(kind, key, state) {
     event,
     investmentRecord,
     investmentCash,
-    fundingSource,
-    sourceCurrency,
     trace,
   } = state;
   const finance = ["cashflow", "receivable"].includes(kind);
@@ -279,13 +270,9 @@ export function processStepGate(kind, key, state) {
       return (
         !!payable &&
         !!record.sourceReviewed &&
-        !!record.operatorName?.trim() &&
-        !!record.operatorPhone?.trim() &&
-        !!record.operatorDepartment?.trim() &&
-        +record.amount > 0 &&
         !!order &&
         String(order.payableId) === String(payable.id) &&
-        !["CLOSED", "FAILED"].includes(order.status)
+        ["CREATED", "SUBMITTED", "PAYING", "PAYMENT_REVIEW", "SUCCESS"].includes(order.status)
       );
     if (key === "pay")
       return ["PAYMENT_REVIEW", "SUCCESS"].includes(order?.status);
@@ -293,12 +280,15 @@ export function processStepGate(kind, key, state) {
     return caseReconciled(trace);
   }
   if (finance) {
+    const linkedApplication = Boolean(
+      application && record.needId && String(application.needId) === String(record.needId),
+    );
+    const liveApplication = linkedApplication &&
+      ["SUBMITTED", "SUPPLEMENT", "REVIEWING", "APPROVED", "DISBURSED"].includes(application.status);
+    const linkedReceivable = need?.sourceBusinessType === "RECEIVABLE" &&
+      record.sourceId && String(need.sourceBusinessId) === String(record.sourceId);
     if (kind === "receivable" && key === "intake")
-      return (
-        !!application &&
-        String(application.needId) === String(record.needId) &&
-        !["REJECTED", "CLOSED"].includes(application.status)
-      );
+      return Boolean(liveApplication && linkedReceivable);
     if (key === "source")
       return (
         record.sourceReviewed &&
@@ -311,33 +301,19 @@ export function processStepGate(kind, key, state) {
         !!need &&
         (!!application ||
           !["CLOSED", "WITHDRAWN", "REJECTED"].includes(need.status)) &&
-        (kind !== "receivable" ||
-          (need.sourceBusinessType === "RECEIVABLE" &&
-            String(need.sourceBusinessId) === String(record.sourceId)))
+        (kind !== "receivable" || Boolean(linkedReceivable))
       );
     if (key === "evaluate")
       return (
-        !!application ||
+        linkedApplication ||
         !!evaluation?.matches?.some(
           (x) => x.eligible && String(x.productId) === String(record.productId),
         )
       );
-    if (key === "apply")
-      return (
-        !!application &&
-        String(application.needId) === String(record.needId) &&
-        application.status !== "REJECTED"
-      );
+    if (key === "apply") return liveApplication;
     if (key === "approval")
-      return ["APPROVED", "DISBURSED"].includes(application?.status);
-    if (kind === "cashflow" && key === "payment")
-      return (
-        financeComplete(trace) &&
-        (trace?.fundedPayments || []).some(
-          (x) => x.status === "SUCCESS" && x.cashTransactionNo,
-        )
-      );
-    return financeComplete(trace);
+      return linkedApplication && ["APPROVED", "DISBURSED"].includes(application.status);
+    return linkedApplication && String(trace?.application?.id) === String(application.id) && financeComplete(trace);
   }
   if (key === "source")
     return !!event && (validEquity(event) || !!investmentRecord);

@@ -20,7 +20,7 @@ async function logout() { clearSession(); await router.push('/login') }
 <template>
   <RouterView v-if="isLogin" />
   <div v-else class="layout" :class="{ collapsed }">
-    <aside><div class="brand"><b>智</b><span>智融财脑</span></div><nav><RouterLink v-for="item in visibleMenuItems" :key="item.path" :to="item.path" :class="{ active: route.path === item.path }"><i>{{ item.icon }}</i><span>{{ item.name }}</span></RouterLink></nav><button class="collapse" @click="collapsed = !collapsed">{{ collapsed ? '›' : '‹ 收起菜单' }}</button></aside>
+    <aside><div class="brand"><b>智</b><span>智融财脑</span></div><nav><RouterLink v-for="item in visibleMenuItems" :key="item.path" :to="item.path" :aria-label="item.name" :class="{ active: route.path === item.path }"><i aria-hidden="true">{{ item.icon }}</i><span>{{ item.name }}</span></RouterLink></nav><button class="collapse" @click="collapsed = !collapsed">{{ collapsed ? '›' : '‹ 收起菜单' }}</button></aside>
     <main><header><span>企业：{{ session.user?.enterpriseName }}</span><span>{{ session.user?.realName }}（{{ session.user?.roles?.join('、') }}）</span><button class="link-button" @click="logout">退出登录</button></header><ProcessReturnBar /><RouterView /><div v-if="activity.pending || activity.message" class="interaction-toast" :class="{failed:activity.error}" role="status" aria-live="polite"><span v-if="activity.pending">正在处理 {{activity.pending}} 项请求…</span><span v-else>{{activity.message}}</span><button v-if="!activity.pending" class="text-button" @click="activity.message=''">关闭提示</button></div></main>
   </div>
 </template>
