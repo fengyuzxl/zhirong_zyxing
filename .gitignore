@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+*.log
+.idea/
+/.vscode/
+!/frontend/.vscode/
+/frontend/.vscode/*
+!/frontend/.vscode/launch.json
+*.iml
+.m2/
+.npm-cache/
+node_modules/
+target/
+dist/

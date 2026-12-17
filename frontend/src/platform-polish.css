@@ -1,0 +1,342 @@
+/* 平台级视觉系统：在不改变业务流程的前提下，为各模块建立统一而有区分度的界面语言。 */
+:root {
+  --ui-ink: #142b4d;
+  --ui-muted: #73849d;
+  --ui-line: #e4ebf5;
+  --ui-surface: #ffffff;
+  --ui-canvas: #f4f7fc;
+  --ui-primary: #3f7ee8;
+  --ui-radius: 18px;
+  --ui-shadow: 0 12px 34px rgba(23, 53, 97, .07);
+}
+
+html { background: var(--ui-canvas); }
+body {
+  min-width: 320px;
+  color: var(--ui-ink);
+  background:
+    radial-gradient(circle at 82% -16%, rgba(102, 153, 240, .14), transparent 30rem),
+    radial-gradient(circle at 26% 110%, rgba(112, 92, 215, .07), transparent 25rem),
+    var(--ui-canvas);
+}
+
+/* 左侧导航 */
+.layout { grid-template-columns: 258px minmax(0, 1fr); }
+.layout.collapsed { grid-template-columns: 78px minmax(0, 1fr); }
+.layout > aside {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: hidden auto;
+  border-right: 1px solid rgba(173, 203, 247, .18);
+  background:
+    radial-gradient(circle at 15% 0%, rgba(92, 139, 230, .5), transparent 17rem),
+    linear-gradient(175deg, #102b52 0%, #152d59 54%, #0c2144 100%);
+  box-shadow: 12px 0 35px rgba(15, 37, 75, .12);
+}
+.brand {
+  position: relative;
+  height: 86px;
+  margin: 0 12px;
+  padding: 0 10px;
+  border-bottom: 1px solid rgba(214, 232, 255, .12);
+  letter-spacing: .4px;
+}
+.brand b {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #72a4ff, #3b76eb);
+  box-shadow: 0 8px 20px rgba(17, 80, 189, .45), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.layout > aside nav { padding: 18px 13px; }
+.layout > aside nav a {
+  position: relative;
+  min-height: 50px;
+  margin: 5px 0;
+  padding: 12px 13px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: #b9cae3;
+  transition: transform .18s ease, color .18s ease, background .18s ease, border-color .18s ease;
+}
+.layout > aside nav a i {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border-radius: 8px;
+  color: #d7e6fd;
+  background: rgba(255,255,255,.075);
+}
+.layout > aside nav a:hover { transform: translateX(3px); background: rgba(92, 142, 231, .15); color: #fff; }
+.layout > aside nav a.active {
+  border-color: rgba(157, 195, 255, .22);
+  color: #fff;
+  background: linear-gradient(100deg, #397be0, #4d8be8);
+  box-shadow: 0 10px 22px rgba(8, 39, 91, .3);
+}
+.layout > aside nav a.active i { color: #fff; background: rgba(255,255,255,.16); }
+.collapse { margin: auto 13px 17px; border-color: rgba(192,215,247,.26); border-radius: 10px; color: #c9daf0; background: rgba(255,255,255,.04); }
+.collapse:hover { background: rgba(255,255,255,.1); color: #fff; }
+
+/* 顶栏与页面容器 */
+.layout > main > header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 74px;
+  padding: 0 clamp(22px, 4vw, 58px);
+  border-bottom: 1px solid rgba(218, 229, 244, .9);
+  background: rgba(255,255,255,.88);
+  box-shadow: 0 4px 20px rgba(31, 60, 105, .035);
+  backdrop-filter: blur(14px);
+}
+.layout > main > header > span {
+  padding: 7px 10px;
+  border-radius: 999px;
+  color: #617491;
+  background: #f4f7fc;
+}
+.layout > main > header .link-button { padding: 8px 11px; border-radius: 8px; }
+.layout > main > header .link-button:hover { color: #fff; background: #e46458; }
+
+.dashboard,
+.system-page,
+.finance-page,
+.payment-page,
+.financing-page,
+.module-page {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 34px clamp(20px, 3.2vw, 48px) 58px;
+}
+.dashboard > h1,
+.system-page h1,
+.finance-page h1,
+.payment-page h1,
+.financing-page h1,
+.module-page > h1 { letter-spacing: -.7px; }
+.dashboard > .intro { max-width: 740px; font-size: 15px; line-height: 1.8; }
+
+/* 统一按钮、输入和数据表 */
+main button:not(.link-button):not(.text-button):not(.text-action) {
+  border-radius: 9px;
+  box-shadow: 0 4px 10px rgba(41, 93, 175, .08);
+  transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+}
+main button:not(:disabled):not(.link-button):not(.text-button):not(.text-action):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 9px 18px rgba(36, 84, 159, .16);
+  filter: saturate(1.04);
+}
+main input, main select, main textarea {
+  border-color: #d8e3f1;
+  border-radius: 9px;
+  transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+main input:focus, main select:focus, main textarea:focus {
+  outline: 0;
+  border-color: #75a6f2;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(78, 137, 232, .13);
+}
+main table { overflow: hidden; border-radius: 10px; }
+main table thead th { color: #5f718d; background: linear-gradient(180deg, #f7faff, #f1f6fd); }
+main table tbody tr { transition: background .15s ease; }
+main table tbody tr:hover { background: #f6faff; }
+main table td { border-bottom-color: #edf2f8; }
+.badge { font-weight: 600; letter-spacing: .1px; }
+.role-tag { border: 1px solid rgba(109, 157, 229, .28); border-radius: 999px; background: rgba(244, 249, 255, .88); }
+
+/* 业务页头：统一结构，不同模块不同主题色 */
+.finance-topbar, .payment-header, .financing-header, .system-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 164px;
+  margin-bottom: 20px;
+  padding: 28px 30px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.22);
+  border-radius: 22px;
+  color: #f6f9ff;
+  box-shadow: 0 16px 35px rgba(19, 57, 116, .15);
+}
+.finance-topbar::after, .payment-header::after, .financing-header::after, .system-header::after {
+  position: absolute;
+  right: -56px;
+  bottom: -86px;
+  width: 250px;
+  height: 250px;
+  border: 34px solid rgba(255,255,255,.08);
+  border-radius: 50%;
+  content: '';
+}
+.finance-topbar { background: linear-gradient(115deg, #153c72, #2867b6 57%, #3f88dd); }
+.payment-header { background: linear-gradient(115deg, #123e61, #197a92 59%, #3a9eb1); }
+.financing-header { background: linear-gradient(115deg, #34266f, #6951bd 57%, #9b73dc); }
+.system-header { background: linear-gradient(115deg, #164966, #257f85 57%, #4cae9e); }
+.finance-topbar h1, .payment-header h1, .financing-header h1, .system-header h1 { color: #fff; font-size: clamp(28px, 3vw, 38px); }
+.finance-topbar > div:first-child, .payment-header > div:first-child, .financing-header > div:first-child, .system-header > div:first-child { position: relative; z-index: 1; max-width: 720px; }
+.finance-topbar p:not(.eyebrow), .payment-header p:not(.eyebrow), .financing-header p:not(.eyebrow), .system-header p:not(.eyebrow) { max-width: 660px; color: rgba(240,247,255,.82); line-height: 1.65; }
+.finance-topbar .eyebrow, .payment-header .eyebrow, .financing-header .eyebrow, .system-header .eyebrow { color: #d8eaff; }
+.finance-topbar > div:last-child, .payment-header > div:last-child, .financing-header > div:last-child, .system-header > button { position: relative; z-index: 1; }
+.finance-topbar .role-tag, .payment-header .role-tag, .financing-header .role-tag { display: inline-block; margin-right: 8px; border-color: rgba(255,255,255,.28); color: #fff; background: rgba(255,255,255,.12); }
+.finance-topbar .secondary, .payment-header .secondary, .financing-header .secondary, .system-header .secondary { border-color: rgba(255,255,255,.44); color: #fff; background: rgba(255,255,255,.12); }
+
+/* 模块内导航：由单调文字导航调整为浅色分段工具栏 */
+.finance-tabs, .ai-tabs {
+  display: flex;
+  gap: 6px;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 0 20px;
+  padding: 6px;
+  overflow-x: auto;
+  border: 1px solid #e3ebf6;
+  border-radius: 14px;
+  background: rgba(255,255,255,.76);
+  box-shadow: 0 6px 18px rgba(22, 54, 104, .04);
+}
+.finance-tabs button, .ai-tabs button {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 10px 15px;
+  border: 0;
+  border-radius: 9px;
+  color: #6b7f9e;
+  background: transparent;
+  box-shadow: none;
+}
+.finance-tabs button:hover, .ai-tabs button:hover { color: #2b68bf; background: #f0f6ff; box-shadow: none; transform: none; }
+.finance-tabs button.selected, .ai-tabs button.active { color: #fff; background: linear-gradient(120deg, #397ee3, #5b94ed); box-shadow: 0 6px 13px rgba(48, 112, 208, .22); }
+.financing-page .finance-tabs button.selected { background: linear-gradient(120deg, #6d55c4, #926fe0); }
+.payment-page .finance-tabs button.selected { background: linear-gradient(120deg, #198193, #3e9fb2); }
+
+/* 统计、卡片、数据区 */
+.panel, .cards article, .permission-summary article, .payment-kpis article, .financing-kpis article, .report-metrics article, .master-summary article, .ai-card {
+  border-color: var(--ui-line);
+  border-radius: var(--ui-radius);
+  box-shadow: var(--ui-shadow);
+}
+.panel { background: rgba(255,255,255,.94); }
+.panel-title { gap: 20px; }
+.panel-title > div > p, .panel p { color: var(--ui-muted); }
+.cards, .payment-kpis, .financing-kpis, .executive-metrics, .permission-summary, .master-summary, .report-metrics { gap: 16px; }
+.cards article, .payment-kpis article, .financing-kpis article, .executive-metrics .metric-card, .permission-summary article, .master-summary article, .report-metrics article {
+  position: relative;
+  min-height: 132px;
+  overflow: hidden;
+  background: linear-gradient(145deg, #fff, #f8fbff);
+}
+.cards article::after, .payment-kpis article::after, .financing-kpis article::after, .executive-metrics .metric-card::after, .permission-summary article::after, .master-summary article::after, .report-metrics article::after {
+  position: absolute;
+  top: -42px;
+  right: -28px;
+  width: 105px;
+  height: 105px;
+  border-radius: 50%;
+  content: '';
+  background: rgba(65, 126, 230, .07);
+}
+.cards article:nth-child(2)::after, .payment-kpis article:nth-child(2)::after, .financing-kpis article:nth-child(2)::after { background: rgba(78, 178, 147, .09); }
+.cards article:nth-child(3)::after, .payment-kpis article:nth-child(3)::after, .financing-kpis article:nth-child(3)::after { background: rgba(131, 94, 205, .09); }
+.cards article strong, .payment-kpis article strong, .financing-kpis article strong, .executive-metrics .metric-card strong, .permission-summary strong, .master-summary strong, .report-metrics article strong { position: relative; z-index: 1; }
+.panel:hover, .cards article:hover, .ai-card:hover { border-color: #d8e6f7; }
+
+/* 工作台 */
+.dashboard > .eyebrow { display: inline-flex; padding: 7px 11px; border-radius: 999px; background: #eaf3ff; }
+.dashboard-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0 6px;padding:8px;border:1px solid #dce8f8;border-radius:16px;background:rgba(255,255,255,.72);box-shadow:0 8px 24px rgba(28,72,121,.06)}
+.dashboard-tabs button{display:grid;gap:3px;min-width:168px;padding:12px 16px;text-align:left;border:1px solid transparent;border-radius:11px;background:transparent;color:#53708f;cursor:pointer;font:inherit;transition:.2s}
+.dashboard-tabs button strong{font-size:15px}.dashboard-tabs button small{font-size:12px;color:#8193aa}.dashboard-tabs button:hover{background:#f1f7ff;color:#2466ad}.dashboard-tabs button.active{background:linear-gradient(135deg,#2d72c7,#4b8ce1);box-shadow:0 6px 16px rgba(38,103,183,.22);color:#fff}.dashboard-tabs button.active small{color:#e5f0ff}.dashboard-section{animation:dashboardTabIn .22s ease-out}.dashboard-section>.panel:first-child{margin-top:20px}@keyframes dashboardTabIn{from{opacity:.2;transform:translateY(5px)}to{opacity:1;transform:none}}
+.dashboard .cards { margin-bottom: 22px; }
+.dashboard .cards article { border-top: 3px solid #4d87e8; }
+.dashboard .cards article:nth-child(2) { border-top-color: #39a17f; }
+.dashboard .cards article:nth-child(3) { border-top-color: #9068da; }
+.process-guide-panel, .process-status-panel, .data-source-panel, .cross-trace-panel { border-left: 4px solid #4a83df; }
+.business-flow { border-radius: 14px; }
+.business-flow.payment { background: linear-gradient(100deg, #f3fbff, #fff); }
+.business-flow.financing { background: linear-gradient(100deg, #f8f5ff, #fff); }
+.business-flow.equity { background: linear-gradient(100deg, #f2fcf8, #fff); }
+.flow-steps button { border-radius: 999px; }
+.data-source-grid article { border-radius: 13px; background: linear-gradient(150deg, #fbfdff, #f4f8ff); }
+
+/* 用户、权限与 AI 页面 */
+.system-page > .system-header { margin-top: 0; }
+.permission-card { border-radius: 17px; box-shadow: var(--ui-shadow); }
+.permission-card.admin { border-top: 4px solid #4f86e7; }
+.permission-card.user { border-top: 4px solid #46a783; }
+.role-icon { box-shadow: inset 0 1px 0 rgba(255,255,255,.45); }
+.ai-page { max-width: 1320px; }
+.ai-page .page-hero {
+  position: relative;
+  min-height: 180px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 22px;
+  background: linear-gradient(115deg, #172e5d, #4355aa 57%, #7864ca);
+  box-shadow: 0 16px 35px rgba(55, 61, 145, .18);
+}
+.ai-page .page-hero h1, .ai-page .page-hero p { color: #fff; }
+.ai-page .page-hero p:not(.eyebrow) { color: #dde6ff; }
+.ai-page .page-hero .eyebrow { color: #cbdcff; }
+.model-state { border-radius: 14px; background: rgba(10,25,66,.22); backdrop-filter: blur(5px); }
+.ai-card { background: rgba(255,255,255,.94); }
+.ai-command-strip article { border-radius: 14px; box-shadow: var(--ui-shadow); }
+.scene-pills button { border-radius: 12px; }
+
+/* 支付和融资突出业务感，而不是简单列表。 */
+.payment-hero, .financing-hero, .overview-banner {
+  border-radius: 20px;
+  box-shadow: 0 16px 31px rgba(23, 69, 115, .14);
+}
+.payment-page .payment-hero { background: linear-gradient(110deg, #123d61, #218293); }
+.financing-page .financing-hero { background: linear-gradient(110deg, #36266f, #7758c2); }
+.payment-page .payment-alert { border-radius: 14px; box-shadow: 0 7px 18px rgba(183, 85, 54, .08); }
+.payment-page .method-cards button, .financing-page .product-card, .financing-page .funding-product-card { border-radius: 14px; }
+.payment-page .route-trial-panel, .payment-page .recon-detail-panel, .financing-page .cashflow-financing-panel { border-radius: 17px; }
+
+/* 表格和长内容区不再无止境拉长页面。 */
+.system-page .panel:has(> table), .payment-page .panel:has(> table), .financing-page .panel:has(> table), .ai-page .ai-card:has(> table) {
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.system-page .panel:has(> table) { max-height: 580px; }
+.payment-page .panel:has(> table), .financing-page .panel:has(> table) { max-height: 640px; }
+.system-page .panel:has(> table) thead th, .payment-page .panel:has(> table) thead th, .financing-page .panel:has(> table) thead th, .ai-page .ai-card:has(> table) thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 1px 0 #dfe8f4;
+}
+
+@media (max-width: 1050px) {
+  .layout, .layout.collapsed { grid-template-columns: 84px minmax(0, 1fr); }
+  .layout > aside .brand span, .layout > aside nav span { display: none; }
+  .layout > aside nav a { justify-content: center; padding: 11px; }
+  .layout > aside nav a i { width: 30px; height: 30px; }
+  .layout > aside .brand { justify-content: center; padding: 0; }
+  .layout > aside .collapse { font-size: 0; }
+  .layout > aside .collapse::after { content: '‹'; font-size: 18px; }
+  .finance-topbar, .payment-header, .financing-header, .system-header { min-height: 142px; }
+}
+
+@media (max-width: 760px) {
+  .layout, .layout.collapsed { display: block; }
+  .layout > aside { position: sticky; z-index: 30; display: flex; width: 100%; height: 58px; overflow: visible; }
+  .layout > aside .brand { height: 58px; margin: 0; padding: 0 15px; border: 0; }
+  .layout > aside nav { display: flex; flex: 1; gap: 2px; padding: 6px; overflow-x: auto; }
+  .layout > aside nav a { min-width: 45px; min-height: 43px; margin: 0; padding: 7px; }
+  .layout > aside .collapse { display: none; }
+  .layout > main > header { position: static; height: auto; min-height: 54px; justify-content: flex-end; gap: 7px; padding: 9px 14px; font-size: 12px; }
+  .layout > main > header > span:first-child { display: none; }
+  .dashboard, .system-page, .finance-page, .payment-page, .financing-page, .module-page { padding: 22px 15px 38px; }
+  .dashboard-tabs{gap:6px}.dashboard-tabs button{min-width:calc(50% - 4px);padding:10px 12px}
+  .finance-topbar, .payment-header, .financing-header, .system-header { align-items: flex-start; flex-direction: column; min-height: auto; padding: 22px 20px; border-radius: 17px; }
+  .finance-topbar h1, .payment-header h1, .financing-header h1, .system-header h1 { font-size: 27px; }
+  .finance-tabs, .ai-tabs { width: 100%; }
+  .cards article, .payment-kpis article, .financing-kpis article, .executive-metrics .metric-card, .permission-summary article, .master-summary article, .report-metrics article { min-height: 112px; }
+}

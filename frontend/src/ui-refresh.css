@@ -1,0 +1,293 @@
+/* 跨模块界面整理：缩短长页面，突出数据层级，保留表格的就地浏览能力。 */
+:root {
+  --surface: #ffffff;
+  --surface-soft: #f6f9ff;
+  --line-soft: #e5edf8;
+  --ink-soft: #71839f;
+  --brand-deep: #193c72;
+  --brand: #3f7de0;
+  --success: #259a70;
+  --warning: #db8548;
+}
+
+.enterprise-finance,
+.payment-page,
+.financing-page,
+.ai-center-page {
+  padding-bottom: 44px;
+}
+
+.enterprise-finance .panel,
+.payment-page .panel,
+.financing-page .panel,
+.ai-center-page .panel {
+  border: 1px solid var(--line-soft);
+  box-shadow: 0 10px 28px rgba(31, 65, 119, .055);
+}
+
+.enterprise-finance .section-heading,
+.payment-page .section-heading,
+.financing-page .section-heading {
+  align-items: center;
+  gap: 18px;
+  padding: 4px 0 10px;
+}
+
+.finance-workspace-summary,
+.risk-workspace-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 6px 0 18px;
+}
+
+.summary-tile,
+.risk-workspace-summary article {
+  position: relative;
+  min-height: 106px;
+  overflow: hidden;
+  padding: 18px 19px;
+  border: 1px solid var(--line-soft);
+  border-radius: 15px;
+  background: linear-gradient(145deg, #fff, var(--surface-soft));
+}
+
+.summary-tile::after,
+.risk-workspace-summary article::after {
+  position: absolute;
+  top: -38px;
+  right: -20px;
+  width: 98px;
+  height: 98px;
+  border-radius: 50%;
+  content: '';
+  background: rgba(63, 125, 224, .08);
+}
+
+.summary-tile span,
+.risk-workspace-summary span {
+  position: relative;
+  z-index: 1;
+  display: block;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.summary-tile strong,
+.risk-workspace-summary strong {
+  position: relative;
+  z-index: 1;
+  display: block;
+  margin: 8px 0 5px;
+  color: var(--brand-deep);
+  font-size: 23px;
+  line-height: 1.1;
+}
+
+.summary-tile small,
+.risk-workspace-summary small {
+  position: relative;
+  z-index: 1;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.summary-tile.income { border-top: 3px solid var(--success); }
+.summary-tile.expense { border-top: 3px solid var(--warning); }
+.summary-tile.receivable { border-top: 3px solid #8665d4; }
+.summary-tile.flow { border-top: 3px solid var(--brand); }
+
+.enterprise-finance .quick-query-panel {
+  display: grid;
+  grid-template-columns: minmax(280px, 1.5fr) minmax(180px, .7fr) auto;
+  align-items: end;
+  gap: 12px 18px;
+  border-left: 4px solid #5689e6;
+  background: linear-gradient(100deg, #fff, #f8fbff);
+}
+
+.enterprise-finance .quick-query-panel .query-results {
+  grid-column: 1 / -1;
+  max-height: 164px;
+  overflow: auto;
+  padding-right: 6px;
+}
+
+/* 收支、台账、凭证等长表格改为卡片内滚动，减少整页下滑距离。 */
+.enterprise-finance .data-columns > .panel {
+  max-height: 545px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.enterprise-finance .data-columns > .panel table,
+.enterprise-finance > .panel:has(> h2 + table) table {
+  min-width: 690px;
+}
+
+.enterprise-finance .data-columns > .panel thead th,
+.enterprise-finance > .panel:has(> h2 + table) thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 1px 0 var(--line-soft);
+}
+
+.enterprise-finance > .panel:has(> h2 + table) {
+  max-height: 590px;
+  overflow: auto;
+}
+
+.enterprise-finance .entry-panel,
+.enterprise-finance .export-filter-panel {
+  background: linear-gradient(110deg, #fff, #f7fbff);
+}
+
+.enterprise-finance .entry-panel .panel-title,
+.enterprise-finance .export-filter-panel {
+  gap: 16px;
+}
+
+.enterprise-finance .finance-form,
+.enterprise-finance .export-filter-form {
+  gap: 10px;
+}
+
+.report-quick-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin: 6px 0 16px;
+  padding: 15px 18px;
+  border: 1px solid #dfeaff;
+  border-radius: 15px;
+  color: #eff6ff;
+  background: linear-gradient(110deg, #1b4077, #3979d5);
+}
+
+.report-quick-strip span { display: block; color: #c8dbfb; font-size: 12px; }
+.report-quick-strip b { display: block; margin-top: 5px; font-size: 16px; }
+.report-quick-stats { display: flex; gap: 9px; flex-wrap: wrap; justify-content: flex-end; }
+.report-quick-stats span { padding: 7px 10px; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; background: rgba(255,255,255,.10); color: #fff; }
+
+.finance-report-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(300px, .95fr);
+  gap: 18px;
+}
+
+.finance-report-workspace > .report-quick-strip,
+.finance-report-workspace > .section-heading,
+.finance-report-workspace > .report-metrics,
+.finance-report-workspace > .forecast-panel {
+  grid-column: 1 / -1;
+}
+
+.finance-report-workspace > .cashflow-funding-panel { margin: 0; }
+
+.finance-report-workspace > .data-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 0;
+}
+
+.finance-report-workspace > .data-columns > .panel { max-height: none; }
+
+.enterprise-finance .report-metrics {
+  gap: 14px;
+}
+
+.enterprise-finance .report-metrics article {
+  min-height: 130px;
+  padding: 19px;
+  border: 1px solid var(--line-soft);
+  border-radius: 15px;
+  background: linear-gradient(145deg, #fff, #fbfdff);
+  box-shadow: 0 8px 20px rgba(32, 70, 130, .04);
+}
+
+.enterprise-finance .cashflow-funding-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(220px, .7fr);
+  align-items: center;
+  gap: 26px;
+  overflow: hidden;
+  border: 1px solid #d7e5fb;
+  background: linear-gradient(115deg, #f8fbff, #edf5ff);
+}
+
+.enterprise-finance .forecast-panel {
+  overflow: hidden;
+  background: linear-gradient(160deg, #fff, #f8fbff);
+}
+
+.enterprise-finance .forecast-chart {
+  min-width: 720px;
+  padding-bottom: 4px;
+}
+
+.enterprise-finance .forecast-panel { overflow-x: auto; }
+.enterprise-finance .method-list li { margin-bottom: 10px; }
+
+.risk-workspace-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.risk-workspace-summary article:first-child { border-top: 3px solid #d76d57; }
+.risk-workspace-summary article:nth-child(2) { border-top: 3px solid #be5d5d; }
+.risk-workspace-summary article:nth-child(3) { border-top: 3px solid #5c88df; }
+
+.enterprise-finance .risk-rule-grid {
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.enterprise-finance .risk-rule-grid article {
+  min-height: 104px;
+  padding: 16px;
+  border: 1px solid #f0dfd8;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #fff, #fff9f6);
+}
+
+/* 统一模块内的交互与表格留白，支付、融资、AI 页面同步获得更清爽的层次。 */
+.payment-page .data-columns,
+.financing-page .data-columns,
+.ai-center-page .data-columns {
+  gap: 16px;
+}
+
+.payment-page table th,
+.financing-page table th,
+.enterprise-finance table th {
+  background: #f5f8fd;
+}
+
+.payment-page .panel-title,
+.financing-page .panel-title,
+.enterprise-finance .panel-title {
+  gap: 16px;
+}
+
+@media (max-width: 1050px) {
+  .finance-workspace-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .enterprise-finance .quick-query-panel { grid-template-columns: 1fr 1fr; }
+  .enterprise-finance .quick-query-panel > span { grid-column: 1 / -1; }
+  .enterprise-finance .cashflow-funding-panel { grid-template-columns: 1fr; }
+  .finance-report-workspace { grid-template-columns: 1fr; }
+  .finance-report-workspace > .cashflow-funding-panel,
+  .finance-report-workspace > .data-columns { grid-column: 1 / -1; }
+}
+
+@media (max-width: 720px) {
+  .finance-workspace-summary,
+  .risk-workspace-summary { grid-template-columns: 1fr; }
+  .enterprise-finance .quick-query-panel { grid-template-columns: 1fr; }
+  .enterprise-finance .quick-query-panel > span { grid-column: auto; }
+  .report-quick-strip { align-items: flex-start; flex-direction: column; }
+  .report-quick-stats { justify-content: flex-start; }
+  .enterprise-finance .data-columns > .panel { max-height: 475px; }
+  .finance-report-workspace > .data-columns { grid-template-columns: 1fr; }
+}

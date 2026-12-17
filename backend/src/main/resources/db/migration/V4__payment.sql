@@ -1,0 +1,175 @@
+-- 支付订单、模拟渠道、对账与风险控制
+
+CREATE TABLE payment_channel (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    enterprise_id BIGINT UNSIGNED NULL COMMENT 'NULL表示公共模拟渠道',
+    channel_code VARCHAR(40) NOT NULL,
+    channel_name VARCHAR(120) NOT NULL,
+    supported_currencies JSON NULL,
+    fee_rate DECIMAL(10,6) NOT NULL DEFAULT 0,
+    fixed_fee DECIMAL(18,2) NOT NULL DEFAULT 0,
+    single_limit DECIMAL(18,2) NULL,
+    daily_limit DECIMAL(18,2) NULL,
+    success_rate DECIMAL(8,4) NOT NULL DEFAULT 1.0000,
+    avg_response_ms INT NOT NULL DEFAULT 100,
+    risk_level VARCHAR(20) NOT NULL DEFAULT 'LOW',
+    priority_no INT NOT NULL DEFAULT 100,
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_payment_channel_code (channel_code),
+    KEY idx_channel_status_priority (status, priority_no),
+    CONSTRAINT fk_channel_enterprise FOREIGN KEY (enterprise_id) REFERENCES enterprise(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='支付渠道';
+
+CREATE TABLE payment_route_rule (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    enterprise_id BIGINT UNSIGNED NOT NULL,
+    rule_name VARCHAR(120) NOT NULL,
+    priority_no INT NOT NULL,
+    condition_json JSON NOT NULL,
+    target_channel_id BIGINT UNSIGNED NOT NULL,
+    weight_value DECIMAL(8,4) NOT NULL DEFAULT 1.0000,
+    effective_from DATETIME(3) NULL,
+    effective_to DATETIME(3) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+    PRIMARY KEY (id),
+    KEY idx_route_tenant_status_priority (enterprise_id, status, priority_no),
+    CONSTRAINT fk_route_enterprise FOREIGN KEY (enterprise_id) REFERENCES enterprise(id),
+    CONSTRAINT fk_route_channel FOREIGN KEY (target_channel_id) REFERENCES payment_channel(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='支付路由规则';
+
+CREATE TABLE payment_order (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    enterprise_id BIGINT UNSIGNED NOT NULL,
+    order_no VARCHAR(64) NOT NULL,
+    payable_id BIGINT UNSIGNED NULL,
+    payee_partner_id BIGINT UNSIGNED NOT NULL,
+    payee_account_masked VARCHAR(64) NULL,
+    amount DECIMAL(18,2) NOT NULL,
+    currency CHAR(3) NOT NULL DEFAULT 'CNY',
+    purpose VARCHAR(255) NOT NULL,
+    selected_channel_id BIGINT UNSIGNED NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'CREATED' COMMENT 'CREATED/SUBMITTED/PAYING/SUCCESS/FAILED/CLOSED',
+    idempotency_key VARCHAR(80) NOT NULL,
+    created_by BIGINT UNSIGNED NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    version INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_payment_order_no (enterprise_id, order_no),
+    UNIQUE KEY uk_payment_idempotency (enterprise_id, idempotency_key),
+    KEY idx_payment_order_status (enterprise_id, status, created_at),
+    CONSTRAINT fk_payment_order_enterprise FOREIGN KEY (enterprise_id) REFERENCES enterprise(id),
+    CONSTRAINT fk_payment_order_payable FOREIGN KEY (payable_id) REFERENCES receivable_payable(id),
+    CONSTRAINT fk_payment_order_partner FOREIGN KEY (payee_partner_id) REFERENCES business_partner(id),
+    CONSTRAINT fk_payment_order_channel FOREIGN KEY (selected_channel_id) REFERENCES payment_channel(id),
+    CONSTRAINT ck_payment_order_amount CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='支付订单';
+
+CREATE TABLE payment_transaction (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    enterprise_id BIGINT UNSIGNED NOT NULL,
+    transaction_no VARCHAR(64) NOT NULL,
+    order_id BIGINT UNSIGNED NOT NULL,
+    channel_id BIGINT UNSIGNED NOT NULL,
+    channel_transaction_no VARCHAR(100) NULL,
+    amount DECIMAL(18,2) NOT NULL,
+    currency CHAR(3) NOT NULL DEFAULT 'CNY',
+    status VARCHAR(24) NOT NULL DEFAULT 'INIT' COMMENT 'INIT/PROCESSING/SUCCESS/FAILED/UNKNOWN',
+    response_code VARCHAR(64) NULL,
+    response_message VARCHAR(500) NULL,
+    request_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    callback_at DATETIME(3) NULL,
+    callback_verified TINYINT(1) NOT NULL DEFAULT 0,
+    raw_response_json JSON NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_payment_transaction_no (enterprise_id, transaction_no),
+    UNIQUE KEY uk_channel_transaction_no (channel_id, channel_transaction_no),
+    KEY idx_payment_transaction_order (order_id, request_at),
+    CONSTRAINT fk_transaction_enterprise FOREIGN KEY (enterprise_id) REFERENCES enterprise(id),
+    CONSTRAINT fk_transaction_order FOREIGN KEY (order_id) REFERENCES payment_order(id),
+    CONSTRAINT fk_transaction_channel FOREIGN KEY (channel_id) REFERENCES payment_channel(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='支付交易流水';
+
+CREATE TABLE channel_statement (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    enterprise_id BIGINT UNSIGNED NOT NULL,
+    channel_id BIGINT UNSIGNED NOT NULL,
+    statement_date DATE NOT NULL,
+    channel_transaction_no VARCHAR(100) NOT NULL,
+    order_no VARCHAR(64) NULL,
+    amount DECIMAL(18,2) NOT NULL,
+    currency CHAR(3) NOT NULL DEFAULT 'CNY',
+    transaction_time DATETIME(3) NOT NULL,
+    raw_json JSON NULL,
+    import_batch_no VARCHAR(64) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_statement_channel_txn (channel_id, channel_transaction_no),
+    KEY idx_statement_tenant_date (enterprise_id, statement_date),
+    CONSTRAINT fk_statement_enterprise FOREIGN KEY (enterprise_id) REFERENCES enterprise(id),
+    CONSTRAINT fk_statement_channel FOREIGN KEY (channel_id) REFERENCES payment_channel(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='渠道账单';
+
+CREATE TABLE reconciliation_batch (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    enterprise_id BIGINT UNSIGNED NOT NULL,
+    batch_no VARCHAR(64) NOT NULL,
+    channel_id BIGINT UNSIGNED NOT NULL,
+    statement_date DATE NOT NULL,
+    platform_count INT NOT NULL DEFAULT 0,
+    channel_count INT NOT NULL DEFAULT 0,
+    matched_count INT NOT NULL DEFAULT 0,
+    difference_count INT NOT NULL DEFAULT 0,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/RUNNING/COMPLETED/FAILED',
+    executed_by BIGINT UNSIGNED NOT NULL,
+    started_at DATETIME(3) NULL,
+    finished_at DATETIME(3) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_recon_tenant_batch (enterprise_id, batch_no),
+    CONSTRAINT fk_recon_enterprise FOREIGN KEY (enterprise_id) REFERENCES enterprise(id),
+    CONSTRAINT fk_recon_channel FOREIGN KEY (channel_id) REFERENCES payment_channel(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='对账批次';
+
+CREATE TABLE reconciliation_detail (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    batch_id BIGINT UNSIGNED NOT NULL,
+    transaction_id BIGINT UNSIGNED NULL,
+    statement_id BIGINT UNSIGNED NULL,
+    difference_type VARCHAR(32) NOT NULL COMMENT 'MATCHED/PLATFORM_ONLY/CHANNEL_ONLY/AMOUNT_MISMATCH/DUPLICATE',
+    platform_amount DECIMAL(18,2) NULL,
+    channel_amount DECIMAL(18,2) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'OPEN' COMMENT 'OPEN/CONFIRMED/RESOLVED/IGNORED',
+    handled_by BIGINT UNSIGNED NULL,
+    handled_at DATETIME(3) NULL,
+    handle_comment VARCHAR(500) NULL,
+    PRIMARY KEY (id),
+    KEY idx_recon_detail_batch_type (batch_id, difference_type, status),
+    CONSTRAINT fk_recon_detail_batch FOREIGN KEY (batch_id) REFERENCES reconciliation_batch(id) ON DELETE CASCADE,
+    CONSTRAINT fk_recon_detail_transaction FOREIGN KEY (transaction_id) REFERENCES payment_transaction(id),
+    CONSTRAINT fk_recon_detail_statement FOREIGN KEY (statement_id) REFERENCES channel_statement(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='对账明细与差异';
+
+CREATE TABLE payment_risk_event (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    enterprise_id BIGINT UNSIGNED NOT NULL,
+    order_id BIGINT UNSIGNED NOT NULL,
+    transaction_id BIGINT UNSIGNED NULL,
+    rule_code VARCHAR(64) NOT NULL,
+    risk_score DECIMAL(8,4) NOT NULL,
+    risk_level VARCHAR(20) NOT NULL,
+    reason_text VARCHAR(500) NOT NULL,
+    evidence_json JSON NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'OPEN' COMMENT 'OPEN/REVIEWING/CONFIRMED/FALSE_POSITIVE/CLOSED',
+    disposition VARCHAR(40) NULL COMMENT 'RELEASE/FREEZE/REJECT/CLOSE',
+    handled_by BIGINT UNSIGNED NULL,
+    handled_at DATETIME(3) NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_payment_risk_tenant_status (enterprise_id, status, created_at),
+    CONSTRAINT fk_payment_risk_enterprise FOREIGN KEY (enterprise_id) REFERENCES enterprise(id),
+    CONSTRAINT fk_payment_risk_order FOREIGN KEY (order_id) REFERENCES payment_order(id),
+    CONSTRAINT fk_payment_risk_transaction FOREIGN KEY (transaction_id) REFERENCES payment_transaction(id),
+    CONSTRAINT ck_payment_risk_level CHECK (risk_level IN ('LOW','MEDIUM','HIGH'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='支付风险事件';
+

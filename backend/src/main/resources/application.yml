@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: zhirong-backend
+  profiles:
+    default: local
+
+server:
+  port: ${SERVER_PORT:8090}
+  servlet:
+    context-path: /
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,flyway
+  endpoint:
+    health:
+      show-details: always
+
+info:
+  app:
+    name: 智融财脑后端
+    version: 0.0.1-SNAPSHOT
