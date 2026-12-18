@@ -44,10 +44,46 @@ class WorkflowIntegrationTest {
  }
  @Test void receivableFinancingTraversesEvaluationApplicationAndDisbursement(){
   long source=obligation("RECEIVABLE");long need=((Number)financing.createReceivableFinancingNeed(source,token).data().get("id")).longValue();
+  approveAndDisburse(need);
+  assertEquals(source, jdbc.queryForObject("SELECT source_business_id FROM financing_need WHERE id=?", Long.class, need));
+  assertEquals(0, BigDecimal.ZERO.compareTo(jdbc.queryForObject("SELECT settled_amount FROM receivable_payable WHERE id=?", BigDecimal.class, source)));
+ }
+ @Test void cashflowFinancingManualNeedTraversesSubmissionApprovalAndDisbursement(){
+  var request = new FinancingController.NeedRequest(
+      new BigDecimal("100000"), 12, "回滚测试现金周转", "经营现金流",
+      "信用担保", new BigDecimal("0.08"), "NORMAL", LocalDate.now().plusDays(30));
+  long need = ((Number)financing.createNeed(token, request).data().get("id")).longValue();
+  assertTrue(financing.submitNeed(need, token).success());
+  approveAndDisburse(need);
+ }
+ private void approveAndDisburse(long need){
   jdbc.update("INSERT INTO financing_product(product_code,product_name,institution_name,product_type,min_amount,max_amount,min_term_months,max_term_months,annual_rate,fee_rate,guarantee_fee_rate,repayment_method,status) VALUES(?, '回滚测试产品','测试机构','LOAN',1,2000000,1,36,0.02,0,0,'等额本息','ACTIVE')","TEST-"+UUID.randomUUID().toString().substring(0,12));long product=jdbc.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
   financing.evaluate(need,token);long app=((Number)financing.createApplication(token,new FinancingController.ApplicationRequest(need,product)).data().get("id")).longValue();
-  financing.advance(app,"review","回滚测试：材料核验通过",token);financing.advance(app,"approve","回滚测试：审批通过",token);financing.advance(app,"disburse","回滚测试：确认到账",token);
+  financing.advance(app,"approve","回滚测试：审批通过",token);
+  assertEquals("APPROVED", jdbc.queryForObject("SELECT status FROM financing_application WHERE id=?", String.class, app));
+  assertTrue(((List<?>)trace.financing(app, token).data().get("cash")).isEmpty());
+  financing.advance(app,"disburse","回滚测试：确认到账",token);
   assertFalse(((List<?>)trace.financing(app,token).data().get("cash")).isEmpty());
+ }
+ @Test void equitySubscriptionDebitsVirtualBalanceAndCreatesLinkedCash(){
+  jdbc.update("""
+      INSERT INTO financing_participant(enterprise_id,user_id,identity_type,virtual_fund,credit_score,status)
+      VALUES(1,1,'INVESTOR',20000,80,'ACTIVE')
+      ON DUPLICATE KEY UPDATE virtual_fund=20000,status='ACTIVE'
+      """);
+  LocalDate today = LocalDate.now();
+  var request = new FinancingController.EquityEventRequest(
+      "回滚测试募集", new BigDecimal("100000"), BigDecimal.TEN, new BigDecimal("900000"),
+      new BigDecimal("1000"), today.minusDays(1), today.plusDays(30), "测试用途");
+  long event = ((Number)financing.createEquityEvent(token, request).data().get("id")).longValue();
+  var subscription = financing.invest(event, token, new FinancingController.InvestmentRequest(new BigDecimal("10000")));
+  long investment = ((Number)subscription.data().get("investmentId")).longValue();
+  assertEquals(0, new BigDecimal("10000").compareTo(jdbc.queryForObject(
+      "SELECT virtual_fund FROM financing_participant WHERE enterprise_id=1 AND user_id=1 AND identity_type='INVESTOR'", BigDecimal.class)));
+  assertEquals(0, new BigDecimal("10000").compareTo(jdbc.queryForObject(
+      "SELECT raised_amount FROM equity_financing_event WHERE id=?", BigDecimal.class, event)));
+  assertEquals("CONFIRMED", jdbc.queryForObject("SELECT status FROM equity_investment WHERE id=?", String.class, investment));
+  assertFalse(((List<?>)trace.equity(event, token).data().get("cash")).isEmpty());
  }
  @Test void paymentFundingNeedIsCreatedWithCorrectParameterCount(){
   long source=obligation("PAYABLE");long order=((Number)payment.createOrder(token,new PaymentController.OrderRequest(partner,new BigDecimal("1000"),"回滚测试资金保障",null,"CNY",source,null),request).data().get("id")).longValue();

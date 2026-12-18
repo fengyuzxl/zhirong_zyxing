@@ -36,7 +36,7 @@ export async function api(path, options = {}) {
       ? await response.json()
       : { success: false, message: await response.text() || '服务返回了非 JSON 响应' }
     if (!response.ok || !body.success) throw new Error(body.message || '请求失败')
-    if (mutation) { activity.error = false; activity.message = body.data?.message || '操作已完成，正在同步页面数据' }
+    if (mutation) { activity.error = false; activity.message = body.data?.message || '操作已完成' }
     return body.data
   } catch (error) {
     activity.error = true; activity.message = error.message || '请求失败，请重试'

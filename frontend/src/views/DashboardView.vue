@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import DataInventory from "../components/DataInventory.vue";
-import { hasProcessDraft, processDefinitions } from "../processFlow";
+import { clearProcessDraft, hasProcessDraft, processDefinitions, processTerminal } from "../processFlow";
 import { api, session } from "../session";
 import { ledgerSourceFor, ledgerSources, matchesLedgerQuery } from "../ledgerSearch";
 
@@ -16,6 +16,7 @@ const snapshot = reactive({ finance: null, payment: null, financing: null, trans
 const errors = reactive({});
 const loading = ref(false);
 const savedSteps = ref({});
+const checkingDrafts = ref(true);
 const ledgerSource = ref("");
 const ledgerSearch = ref("");
 const ledgerViewport = ref(null);
@@ -118,24 +119,43 @@ function processLink(key) {
   return { path: "/business-process/" + key, query: { step } };
 }
 
-function restoreProcess() {
+async function restoreProcess() {
   const user = session.user;
   const enterprise = user?.enterpriseId || user?.enterpriseName;
   const userId = user?.userId || user?.id || user?.username;
   const base = `zhirong-process:${enterprise}:${userId}`;
   try {
     const legacy = JSON.parse(sessionStorage.getItem(base + ":active") || "null");
-    for (const { key } of visibleActions.value) {
+    await Promise.all(visibleActions.value.map(async ({ key }) => {
       const storageKey = base + ":" + key;
-      const draft = JSON.parse(sessionStorage.getItem(storageKey) || "null");
-      if (!hasProcessDraft(draft)) continue;
+      const storedDraft = sessionStorage.getItem(storageKey);
+      const draft = JSON.parse(storedDraft || "null");
+      if (!hasProcessDraft(draft)) return;
+      const tracePath = key === "payment" && draft.orderId
+        ? "/api/flow/payment/" + draft.orderId
+        : key === "equity" && draft.eventId && draft.investmentId
+          ? "/api/flow/equity/" + draft.eventId
+          : key !== "payment" && key !== "equity" && draft.applicationId
+            ? "/api/flow/financing/" + draft.applicationId
+            : null;
+      if (tracePath) {
+        const trace = await api(tracePath).catch(() => null);
+        if (sessionStorage.getItem(storageKey) !== storedDraft) return;
+        if (processTerminal(key, draft, trace)) {
+          clearProcessDraft(base, key);
+          return;
+        }
+      }
       const flow = processDefinitions[key];
       const stored = sessionStorage.getItem(storageKey + ":step") || (legacy?.kind === key ? legacy.step : null);
-      const step = key === "cashflow" && stored === "payment" ? "receipt" : stored;
+      const step = key === "cashflow" && stored === "payment" ? "receipt"
+        : key === "equity" && stored === "invest" ? "terms" : stored;
       savedSteps.value[key] = flow.steps.find((item) => item.key === step)?.key || flow.steps[0].key;
-    }
+    }));
   } catch {
     savedSteps.value = {};
+  } finally {
+    checkingDrafts.value = false;
   }
 }
 
@@ -354,7 +374,7 @@ watch(showData, (dataPage) => {
             <div class="surface-heading"><h2 id="desk-actions-title">业务办理</h2></div>
             <ul class="desk-actions">
               <li v-for="action in visibleActions" :key="action.key">
-                <RouterLink :to="processLink(action.key)">
+                <RouterLink v-if="!checkingDrafts" :to="processLink(action.key)">
                   <span class="action-mark" :class="'action-mark--' + action.key" aria-hidden="true">{{ action.mark }}</span>
                   <span class="action-label">
                     <strong>{{ processDefinitions[action.key].title }}</strong>
@@ -362,6 +382,7 @@ watch(showData, (dataPage) => {
                   </span>
                   <span class="action-verb">{{ savedSteps[action.key] ? "继续办理" : "开始办理" }}</span>
                 </RouterLink>
+                <div v-else class="desk-action-loading" aria-busy="true">{{ processDefinitions[action.key].title }}</div>
               </li>
             </ul>
           </section>
@@ -640,6 +661,7 @@ watch(showData, (dataPage) => {
 .follow-up-list strong.has-items { border-radius: 5px; color: var(--amber); background: #fff2db; }
 
 .desk-actions a { padding-block: 9px; }
+.desk-action-loading { padding: 12px 16px; color: var(--label); }
 .action-label { flex: 1; min-width: 0; }
 .action-label strong, .action-label > span { display: block; }
 .action-label > span { margin-top: 2px; color: var(--label); font-size: 12px; }

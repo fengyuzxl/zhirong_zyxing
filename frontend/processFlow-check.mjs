@@ -12,6 +12,10 @@ import {
   validEquity,
   outstanding,
   hasProcessDraft,
+  processFinished,
+  processTerminal,
+  financingReturn,
+  validEquityTerms,
 } from "./src/processFlow.js";
 let checked = 0;
 function test(name, fn) {
@@ -83,6 +87,12 @@ test("paid case cannot close without reconciliation; discrepancies block closure
     caseReconciled({ ...paid, reconciliation: [{ status: "OPEN" }] }),
     false,
   );
+});
+test("only the matching reconciled payment clears a resumable draft", () => {
+  const trace = { ...paid, order: { ...paid.order, id: 8 } };
+  assert.equal(processFinished("payment", { orderId: "8" }, trace), true);
+  assert.equal(processFinished("payment", { orderId: "7" }, trace), false);
+  assert.equal(processFinished("payment", { orderId: "8" }, { ...trace, reconciliation: [] }), false);
 });
 test("blocked risk prevents closing an already paid case", () => {
   assert.equal(
@@ -204,6 +214,23 @@ test("equity receipt uses the selected investment instead of aggregate raised am
   s.investmentCash = [{ investmentId: 12 }];
   assert.equal(processStepGate("equity", "receipt", s), true);
 });
+test("equity terms permit confirmation but do not unlock receipt before linked cash", () => {
+  const event = { minInvestment: 10, targetAmount: 100, raisedAmount: 20 };
+  const record = { termsReviewed: true, amount: 20 };
+  assert.equal(validEquityTerms(record, event), true);
+  assert.equal(processStepGate("equity", "terms", { ...base(), record, event, investmentCash: [] }), false);
+});
+test("financing decisions return to the same workflow and application", () => {
+  const query = { returnKind: "receivable", returnApplicationId: "8" };
+  assert.deepEqual(financingReturn(query, "approve"), {
+    path: "/business-process/receivable", query: { step: "disburse", applicationId: "8" },
+  });
+  assert.equal(financingReturn(query, "reject").query.step, "intake");
+  assert.equal(financingReturn({ ...query, returnKind: "payment" }, "approve"), null);
+  const rejected = { application: { id: 8, status: "REJECTED" } };
+  assert.equal(processTerminal("receivable", { applicationId: "8" }, rejected), true);
+  assert.equal(processFinished("receivable", { applicationId: "8" }, rejected), false);
+});
 test("unsettled balances cannot become negative", () =>
   assert.equal(outstanding({ totalAmount: 100, settledAmount: 110 }), 0));
 globalThis.localStorage = { getItem: () => null };
@@ -228,7 +255,7 @@ try {
     app.use(router);
     const html = await renderToString(app);
     assert.ok(html.includes(definition.title));
-    assert.ok(html.includes("完成条件"));
+    assert.ok(html.includes("办理帮助"));
     assert.ok(html.includes("未核对前不会开放下一步"));
     checked++;
     console.log("PASS server render " + kind);

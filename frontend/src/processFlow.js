@@ -70,16 +70,16 @@ export const processDefinitions = {
     steps: [
       step(
         "source",
-        "付款订单确认",
-        "在同一环节选择并核对应付款、填写经办信息、确认收款方和金额，并创建关联支付订单；允许按未结余额部分付款。",
+        "核对付款草稿",
+        "核对应付款、经办信息、收款方和金额后保存草稿。付款金额可以小于未结余额。",
         "财务经办人",
         ["合同或采购订单", "发票或验收记录", "应付款台账", "经办人联系方式"],
         "已创建一笔与应付款、经办信息一致的支付订单",
       ),
       step(
         "pay",
-        "提交付款",
-        "提交支付订单并完成付款确认，系统将订单转入“待管理员确认”；此时尚未更新财务应付款余额。",
+        "提交模拟付款",
+        "确认收款方与金额后提交模拟付款，订单进入待管理员复核。此时应付款余额不变。",
         "订单创建人或企业管理员",
         ["支付订单", "付款操作核对"],
         "订单进入待管理员确认或已成功状态",
@@ -148,19 +148,11 @@ export const processDefinitions = {
       ),
       step(
         "terms",
-        "核对投资条款",
+        "核对条款并认购",
         "核对出让比例、估值、募集用途与投资协议。页面勾选仅为经办核对，不代表法律签署或材料已上传。",
         "投资人",
         ["投资协议（系统外签署）", "认购金额及股权安排"],
         "认购额满足起投及剩余额度，已确认核对条款",
-      ),
-      step(
-        "invest",
-        "确认系统模拟认购",
-        "当前系统扣减投资人虚拟资金，并立即生成确认的认购记录及财务收入，不包含真实银行转账或独立到账审批。",
-        "投资人本人",
-        ["认购金额", "虚拟投资资金余额"],
-        "查到本账号本次已确认认购及其财务流水",
       ),
       step(
         "receipt",
@@ -244,8 +236,53 @@ export function validEquity(event, now = new Date()) {
     (!event.endDate || String(event.endDate).slice(0, 10) >= day)
   );
 }
+
+export function validEquityTerms(record, event) {
+  const amount = Number(record.amount);
+  return Boolean(record.termsReviewed && amount > 0 &&
+    amount >= Number(event?.minInvestment || 0) &&
+    amount <= Number(event?.targetAmount || 0) - Number(event?.raisedAmount || 0));
+}
 export function financeComplete(trace) {
   return trace?.application?.status === "DISBURSED" && trace.cash?.length > 0;
+}
+
+export function processFinished(kind, draft, trace) {
+  if (kind === "payment")
+    return Boolean(draft.orderId && String(trace?.order?.id) === String(draft.orderId) && caseReconciled(trace));
+  if (kind === "cashflow" || kind === "receivable")
+    return Boolean(draft.applicationId && String(trace?.application?.id) === String(draft.applicationId) && financeComplete(trace));
+  if (kind === "equity" && draft.investmentId)
+    return Boolean(trace?.investments?.some(item => String(item.id) === String(draft.investmentId) && item.status === "CONFIRMED") &&
+      trace.cash?.some(item => String(item.investmentId) === String(draft.investmentId)));
+  return false;
+}
+
+export function processTerminal(kind, draft, trace) {
+  return processFinished(kind, draft, trace) || (
+    ["cashflow", "receivable"].includes(kind) &&
+    Boolean(draft.applicationId) &&
+    String(trace?.application?.id) === String(draft.applicationId) &&
+    ["REJECTED", "CLOSED"].includes(trace.application.status)
+  );
+}
+
+export function financingReturn(query, action) {
+  const kind = query.returnKind;
+  const id = query.returnApplicationId;
+  if (!["cashflow", "receivable"].includes(kind) || typeof id !== "string" || !/^\d+$/.test(id)) return null;
+  const step = action === "approve" ? "disburse"
+    : action === "disburse" ? "receipt"
+    : action === "reject" ? (kind === "receivable" ? "intake" : "apply")
+    : processDefinitions[kind].steps.find(item => item.key === query.returnStep)?.key || "approval";
+  return { path: "/business-process/" + kind, query: { step, applicationId: id } };
+}
+
+export function clearProcessDraft(base, kind) {
+  sessionStorage.removeItem(base + ":" + kind);
+  sessionStorage.removeItem(base + ":" + kind + ":step");
+  const active = JSON.parse(sessionStorage.getItem(base + ":active") || "null");
+  if (active?.kind === kind) sessionStorage.removeItem(base + ":active");
 }
 
 export function processStepGate(kind, key, state) {
@@ -269,8 +306,8 @@ export function processStepGate(kind, key, state) {
     if (key === "source")
       return (
         !!payable &&
-        !!record.sourceReviewed &&
         !!order &&
+        (!!record.sourceReviewed || ["PAYMENT_REVIEW", "SUCCESS"].includes(order.status)) &&
         String(order.payableId) === String(payable.id) &&
         ["CREATED", "SUBMITTED", "PAYING", "PAYMENT_REVIEW", "SUCCESS"].includes(order.status)
       );
@@ -317,18 +354,6 @@ export function processStepGate(kind, key, state) {
   }
   if (key === "source")
     return !!event && (validEquity(event) || !!investmentRecord);
-  if (key === "terms")
-    return (
-      !!investmentRecord ||
-      (record.termsReviewed &&
-        +record.amount >= Number(event?.minInvestment || 0) &&
-        +record.amount > 0 &&
-        +record.amount <=
-          Math.max(
-            0,
-            Number(event?.targetAmount || 0) - Number(event?.raisedAmount || 0),
-          ))
-    );
   return (
     !!investmentRecord &&
     investmentRecord.status === "CONFIRMED" &&
