@@ -1,8 +1,10 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api, saveSession } from '../session'
-const router = useRouter(); const mode = ref('login'); const username = ref('admin'); const password = ref('Admin@123'); const realName = ref(''); const error = ref(''); const notice = ref(''); const loading = ref(false)
+const route = useRoute()
+const switchingEquityAccount = typeof route.query.equityEvent === 'string'
+const router = useRouter(); const mode = ref('login'); const username = ref(switchingEquityAccount ? '' : 'admin'); const password = ref(switchingEquityAccount ? '' : 'Admin@123'); const realName = ref(''); const error = ref(''); const notice = ref(''); const loading = ref(false)
 async function submit() {
   error.value = ''; notice.value = ''; loading.value = true
   try {
@@ -13,7 +15,13 @@ async function submit() {
       const response = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: username.value, password: password.value }) })
       const text = await response.text(); const body = text ? JSON.parse(text) : null
       if (!response.ok || !body?.success) throw new Error(body?.message || `后端服务未正常响应（HTTP ${response.status}）。请检查 IDEA 后端启动日志。`)
-      saveSession(body.data); await router.push('/')
+      saveSession(body.data)
+      const eventId = route.query.equityEvent
+      if (switchingEquityAccount && /^\d+$/.test(eventId)) {
+        await router.replace({ path: '/business-process/equity', query: { step: 'terms', eventId } })
+      } else {
+        await router.replace(switchingEquityAccount ? '/business-process/equity' : '/')
+      }
     }
   } catch (e) { error.value = e instanceof SyntaxError ? '后端返回了无法识别的响应，请检查 IDEA 后端启动日志。' : e.message } finally { loading.value = false }
 }

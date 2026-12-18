@@ -6,7 +6,7 @@ import {
   onBeforeRouteLeave,
   onBeforeRouteUpdate,
 } from "vue-router";
-import { api, session } from "../session";
+import { api, clearSession, session } from "../session";
 import ProcessDialog from "../components/ProcessDialog.vue";
 import ProcessHelp from "../components/ProcessHelp.vue";
 import {
@@ -147,6 +147,13 @@ const investmentRecord = computed(() =>
     (x) => String(x.id) === String(record.investmentId),
   ),
 );
+const equityInvestor = ref(null);
+const existingInvestment = computed(() => trace.value.investments?.[0]);
+const equityAvailable = computed(() => Number(equityInvestor.value?.virtualFund ?? 0));
+const equityMax = computed(() => Math.min(
+  equityAvailable.value,
+  Math.max(0, Number(event.value?.targetAmount ?? 0) - Number(event.value?.raisedAmount ?? 0)),
+));
 const investmentCash = computed(() =>
   (trace.value.cash || []).filter(
     (x) => String(x.investmentId) === String(record.investmentId),
@@ -180,6 +187,11 @@ const sourceOptions = computed(() =>
     return kind.value !== "receivable" || !unavailableReceivableIds.value.has(String(x.id));
   }),
 );
+const receivableSourceOptions = computed(() => {
+  const options = sourceOptions.value;
+  if (!need.value || !payable.value || options.includes(payable.value)) return options;
+  return [payable.value, ...options];
+});
 const sourceCurrency = computed(() => payable.value?.currency || "");
 const amount = (value, currency) =>
   `${currency || "币种待核实"} ${Number(value || 0).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -239,13 +251,26 @@ const simulatingPayment = computed(() => current.value.key === "pay" &&
 const needsFinancingReview = computed(() => current.value.key === "approval" && application.value &&
   ["SUBMITTED", "SUPPLEMENT", "REVIEWING"].includes(application.value.status));
 const creatingCashflowNeed = computed(() => kind.value === "cashflow" && current.value.key === "need" && !need.value);
-const submittingApplication = computed(() => !application.value &&
-  (current.value.key === "apply" || (current.value.key === "intake" && evaluation.value?.matches?.some(x => x.eligible))));
+const verifyingReceivable = computed(() => kind.value === "receivable" && current.value.key === "source" && !need.value);
+const canCreateReceivableNeed = computed(() => canAct.value && record.sourceReviewed &&
+  sourceOptions.value.some((item) => String(item.id) === String(record.sourceId)));
+const eligiblePlans = computed(() => (evaluation.value?.matches || []).filter((plan) => plan.eligible));
+const excludedPlans = computed(() => (evaluation.value?.matches || []).filter((plan) => !plan.eligible));
+const selectedPlan = computed(() => eligiblePlans.value.find((plan) => String(plan.productId) === String(record.productId)));
+const receivableEvaluationAction = computed(() => {
+  if (kind.value !== "receivable" || current.value.key !== "evaluate" || application.value || eligiblePlans.value.length) return "";
+  if (need.value?.status === "DRAFT") return isAdmin.value ? "提交需求并评估" : "提交需求待评估";
+  if (isAdmin.value && ["SUBMITTED", "MATCHED", "NO_MATCH"].includes(need.value?.status))
+    return evaluation.value?.matches?.length ? "重新评估" : "执行准入评估";
+  return "";
+});
+const submittingApplication = computed(() => !application.value && current.value.key === "apply");
 const canSubmitApplication = computed(() => canAct.value && need.value && confirmAction.value &&
-  evaluation.value?.matches?.some(x => x.eligible && String(x.productId) === String(record.productId)));
+  selectedPlan.value && (kind.value !== "receivable" || gate("source")));
 const recordingDisbursement = computed(() => current.value.key === "disburse" && application.value?.status === "APPROVED");
 const confirmingEquity = computed(() => kind.value === "equity" && current.value.key === "terms" && !investmentRecord.value);
-const canConfirmEquity = computed(() => canAct.value && validEquity(event.value) && validEquityTerms(record, event.value));
+const canConfirmEquity = computed(() => canAct.value && !!equityInvestor.value && !existingInvestment.value &&
+  Number(record.amount) <= equityMax.value && validEquity(event.value) && validEquityTerms(record, event.value));
 watch([busy, notice], ([working, message], _, onCleanup) => {
   if (working || !message) return;
   const timer = setTimeout(() => { notice.value = ""; }, 5000);
@@ -255,25 +280,26 @@ function incompleteReason() {
   if (!loaded.value) return "正在读取业务状态，请稍候再继续。";
   if (recordingDisbursement.value)
     return isAdmin.value ? "核对到账依据并填写说明后入账。" : "等待管理员核验到账。";
-  if (confirmingEquity.value)
-    return "核对条款与金额后可提交模拟认购。";
+  if (confirmingEquity.value) {
+    if (existingInvestment.value) return "本账号在该项目已有认购，可查看本笔记录。";
+    if (!equityInvestor.value) return "当前账号没有模拟投资人资格，请使用已开通的账号。";
+    if (!validEquity(event.value)) return "该项目当前未开放认购。";
+    if (equityMax.value < Number(event.value.minInvestment)) return "当前可认购额度低于项目起投金额。";
+    if (Number(record.amount) > equityMax.value) return `本次最多可认购 ${money(equityMax.value)}。`;
+    return "填写金额并勾选条款核对后，可提交模拟认购。";
+  }
   if (simulatingPayment.value) {
     if (blockedPayment.value) return "请先处理本单风险。";
     if (exceedsPayableBalance.value) return "订单金额超过未结余额。";
     return "提交后交管理员复核，暂不入账。";
   }
-  if (kind.value === "receivable" && current.value.key === "intake") {
-    if (!payable.value)
-      return "请先选择一笔未结清应收款，再核对合同、发票和回款安排。";
-    if (!record.sourceReviewed)
-      return "请确认已核对债权资料后，才能生成关联融资需求。";
-    if (!need.value) return "请先生成本笔应收款关联的融资需求。";
-    if (need.value.status === "DRAFT")
-      return "请先提交融资需求，系统才能执行准入评估。";
-    if (!evaluation.value?.matches?.some((x) => x.eligible))
-      return "请先执行准入评估，并确认至少有一个可申请方案。";
-    if (!record.productId) return "请从通过准入的方案中选择一个产品。";
-    return "请核对产品材料并提交融资申请；提交后等待管理员直接批准或拒绝。";
+  if (kind.value === "receivable") {
+    if (current.value.key === "evaluate") {
+      if (eligiblePlans.value.length) return "请选择一项可申请方案。";
+      if (receivableEvaluationAction.value) return "准入评估将检查额度、期限和成本。";
+      return "等待管理员完成准入评估，可刷新状态查看结果。";
+    }
+    if (submittingApplication.value) return "请确认已核对申请资料。";
   }
   if (current.value.key === "source") {
     if (kind.value === "payment") {
@@ -293,6 +319,8 @@ function incompleteReason() {
     }
     if (kind.value === "receivable" && !payable.value)
       return "请先选择一笔未结清应收款，再核对合同、发票和回款安排。";
+    if (verifyingReceivable.value && record.sourceReviewed)
+      return "将按本笔应收款的未结余额生成融资需求。";
     if (kind.value === "cashflow" && !record.needId && !record.sourceReviewed)
       return "请确认现金缺口依据；也可以选择一笔已有融资需求继续办理。";
     if (kind.value !== "equity" && !record.sourceReviewed)
@@ -305,7 +333,7 @@ function nextStep() {
     notice.value = incompleteReason();
     return;
   }
-  changeStep(index.value + 1);
+  if (index.value + 1 < definition.value.steps.length) changeStep(index.value + 1);
 }
 function finishFlow() {
   if (!nextReady.value) {
@@ -347,13 +375,16 @@ function restore() {
   confirmAction.value = false;
 }
 function changeStep(i) {
+  if (i === index.value || busy.value || loading.value) return;
   if (i > maxIndex.value) {
     notice.value = "请先完成前面的办理条件";
     return;
   }
+  const query = { ...route.query, step: definition.value.steps[i].key };
+  if (kind.value === "receivable") delete query.sourceId;
   router.push({
     path: route.path,
-    query: { ...route.query, step: definition.value.steps[i].key },
+    query,
   });
 }
 async function run(label, action) {
@@ -365,10 +396,9 @@ async function run(label, action) {
     const pendingNotice = notice.value;
     await action();
     save();
-    await load();
-    if (notice.value === pendingNotice)
-      notice.value = label + "已完成，已重新核对单据状态";
-    return loaded.value;
+    const refreshed = await load();
+    if (notice.value === pendingNotice) notice.value = refreshed ? label + "完成" : "";
+    return refreshed;
   } catch (e) {
     error.value = e.message;
     notice.value = "";
@@ -403,14 +433,17 @@ async function refreshTrace(version = loadVersion) {
       String(record.needId) !== String(result.application.needId)
     )
       throw new Error("申请与需求不匹配，请重新选择");
-    trace.value = result;
-    record.needId = String(result.application.needId);
-    const selected = data.needs.find((n) => String(n.id) === record.needId);
-    if (
-      activeKind === "receivable" &&
-      selected?.sourceBusinessType === "RECEIVABLE"
-    )
+    const needId = String(result.application.needId);
+    const selected = data.needs.find((n) => String(n.id) === needId);
+    if (activeKind === "receivable") {
+      if (selected?.sourceBusinessType !== "RECEIVABLE" ||
+        (record.sourceId && String(selected.sourceBusinessId) !== String(record.sourceId)))
+        throw new Error("所选申请与本笔应收债权不匹配");
       record.sourceId = String(selected.sourceBusinessId);
+      record.sourceReviewed = true;
+    }
+    record.needId = needId;
+    trace.value = result;
   } else if (activeKind === "equity" && record.eventId) {
     const result = await api(`/api/flow/equity/${record.eventId}`);
     if (version !== loadVersion) return;
@@ -422,7 +455,6 @@ async function load() {
   const version = ++loadVersion;
   loading.value = true;
   error.value = "";
-  loaded.value = false;
   try {
     if (kind.value === "payment") {
       const [payables, sources, methods, orders] = await Promise.all([
@@ -444,34 +476,55 @@ async function load() {
       if (version !== loadVersion) return;
       Object.assign(data, { needs, apps, recommendation, payables });
     } else {
-      const events = await api("/api/financing/equity/events");
+      const [events, participants] = await Promise.all([
+        api("/api/financing/equity/events"),
+        api("/api/financing/participants"),
+      ]);
       if (version !== loadVersion) return;
       data.events = events;
+      equityInvestor.value = participants.find((participant) =>
+        participant.identityType === "INVESTOR" && participant.username === session.user?.username,
+      ) || null;
     }
     await refreshTrace(version);
     if (version !== loadVersion) return;
-    if (finance.value && record.needId)
-      evaluation.value = await api(
-        `/api/financing/needs/${record.needId}/evaluation`,
-      );
+    const result = finance.value && record.needId
+      ? await api(`/api/financing/needs/${record.needId}/evaluation`)
+      : null;
+    if (version !== loadVersion) return false;
+    evaluation.value = result;
     loaded.value = true;
+    if (kind.value === "receivable" && route.query.step === "intake") {
+      const resumeIndex = application.value || selectedPlan.value
+        ? maxIndex.value
+        : Math.min(maxIndex.value, 1);
+      await router.replace({
+        path: route.path,
+        query: { ...route.query, step: definition.value.steps[resumeIndex].key },
+      });
+    }
     save();
     if (index.value > maxIndex.value)
-      router.replace({
+      await router.replace({
         path: route.path,
         query: {
           ...route.query,
           step: definition.value.steps[maxIndex.value].key,
         },
       });
+    return true;
   } catch (e) {
+    if (version !== loadVersion) return false;
     error.value = e.message;
+    loaded.value = false;
     trace.value = {};
+    return false;
   } finally {
     if (version === loadVersion) loading.value = false;
   }
 }
 async function initialize() {
+  loaded.value = false;
   restore();
   if (route.query.orderId && kind.value === "payment") {
     if (String(record.orderId) !== String(route.query.orderId))
@@ -490,16 +543,16 @@ async function initialize() {
     record.applicationId = String(route.query.applicationId);
     if (kind.value === "cashflow") record.sourceReviewed = true;
   }
-  if (route.query.sourceId && kind.value === "receivable") {
-    Object.assign(record, blank());
+  if (route.query.sourceId && kind.value === "receivable" && !route.query.applicationId) {
+    if (String(record.sourceId) !== String(route.query.sourceId)) Object.assign(record, blank());
     record.sourceId = String(route.query.sourceId);
   }
-  if (kind.value === "equity" && route.query.eventId && route.query.investmentId) {
+  if (kind.value === "equity" && route.query.eventId) {
     if (String(record.eventId) !== String(route.query.eventId)) Object.assign(record, blank());
     record.eventId = String(route.query.eventId);
-    record.investmentId = String(route.query.investmentId);
+    if (route.query.investmentId) record.investmentId = String(route.query.investmentId);
   }
-  await load();
+  if (!await load()) return;
   if (
     kind.value === "receivable" &&
     record.sourceId &&
@@ -642,6 +695,7 @@ async function submitSimulatedPayment() {
   if (submitted && current.value.key === "pay" && nextReady.value) nextStep();
 }
 async function createNeed() {
+  if (kind.value === "receivable" && !canCreateReceivableNeed.value) return;
   const saved = await run("保存关联融资需求", async () => {
     let result;
     if (kind.value === "receivable")
@@ -688,7 +742,19 @@ async function createNeed() {
     record.applicationId = "";
     record.productId = "";
   });
-  if (saved && kind.value === "cashflow" && current.value.key === "need" && nextReady.value) nextStep();
+  if (saved && ["source", "need"].includes(current.value.key) && nextReady.value) nextStep();
+}
+async function evaluateReceivable() {
+  if (!receivableEvaluationAction.value) return;
+  if (need.value.status === "DRAFT") {
+    const submitted = await run("提交融资需求", () =>
+      api(`/api/financing/needs/${record.needId}/submit`, { method: "POST" }),
+    );
+    if (!submitted || !isAdmin.value) return;
+  }
+  await run("执行准入评估", () =>
+    api(`/api/financing/needs/${record.needId}/evaluate`, { method: "POST" }),
+  );
 }
 function needAction(action) {
   run(action === "evaluate" ? "执行准入评估" : "提交需求", () =>
@@ -707,6 +773,21 @@ async function chooseProduct() {
     error.value = e.message;
   }
 }
+watch(
+  () => kind.value === "receivable" && current.value.key === "apply" && selectedPlan.value?.productId,
+  async (productId, _, onCleanup) => {
+    productTerms.value = null;
+    if (!productId) return;
+    let currentRequest = true;
+    onCleanup(() => { currentRequest = false; });
+    try {
+      const terms = await api(`/api/financing/products/${productId}/explain`);
+      if (currentRequest) productTerms.value = terms;
+    } catch (e) {
+      if (currentRequest) error.value = e.message;
+    }
+  },
+);
 async function apply() {
   if (!canSubmitApplication.value) return;
   const submitted = await run("提交融资申请", async () => {
@@ -725,7 +806,7 @@ async function apply() {
     notice.value =
       "申请已提交，当前状态为“已提交”。请等待管理员在融资管理的申请与进度中直接批准或拒绝。";
   });
-  if (submitted && ["apply", "intake"].includes(current.value.key) && nextReady.value) nextStep();
+  if (submitted && current.value.key === "apply" && nextReady.value) nextStep();
 }
 async function confirmDisbursement() {
   const note = record.disbursementNote.trim();
@@ -752,6 +833,16 @@ async function invest() {
   });
   if (subscribed && current.value.key === "terms" && finished.value) nextStep();
 }
+function switchEquityAccount() {
+  save();
+  const equityEvent = event.value?.id;
+  clearSession();
+  router.push({ path: "/login", query: { equityEvent: equityEvent || "" } });
+}
+function viewExistingInvestment() {
+  record.investmentId = String(existingInvestment.value.id);
+  if (nextReady.value) nextStep();
+}
 function resolveDifference(item) {
   run("记录差异核验结果", () =>
     api(`/api/flow/payment/${record.orderId}/differences/${item.id}/resolve`, {
@@ -768,6 +859,7 @@ function resolveRisk(item, action) {
   );
 }
 function newCase() {
+  loaded.value = false;
   showNewCase.value = false;
   Object.assign(record, blank());
   save();
@@ -935,7 +1027,7 @@ function exportReceipt() {
     </p>
     <p
       v-if="notice || busy"
-      class="interaction-feedback"
+      class="interaction-toast process-toast"
       role="status"
       aria-live="polite"
     >
@@ -951,12 +1043,12 @@ function exportReceipt() {
             <button
               :class="{ current: i === index, done: loaded && gate(s.key) }"
               :aria-current="i === index ? 'step' : undefined"
-              :disabled="busy || loading || i > maxIndex"
+              :disabled="!loaded || busy || loading || i > maxIndex"
               @click="changeStep(i)"
             >
               <span>{{ loaded && gate(s.key) ? "✓" : i + 1 }}</span
               ><b>{{ s.title }}</b
-              ><small v-if="i === index">当前办理</small>
+              ><small v-if="i === index">{{ i < maxIndex ? "回看" : "当前办理" }}</small>
             </button>
           </li>
         </ol>
@@ -979,11 +1071,15 @@ function exportReceipt() {
             {{ isAdmin ? "前往审批申请" : "查看审批进度" }}
           </button>
           <button v-else-if="creatingCashflowNeed" type="submit" form="cashflow-need-form" class="primary" :disabled="!canAct || (!record.manual && !data.recommendation.hasFundingGap)">保存融资需求并继续</button>
+          <button v-else-if="verifyingReceivable" class="primary" :disabled="!canCreateReceivableNeed" @click="createNeed">生成融资需求并继续</button>
+          <button v-else-if="receivableEvaluationAction" class="primary" :disabled="!canAct" @click="evaluateReceivable">{{ receivableEvaluationAction }}</button>
           <button v-else-if="submittingApplication" class="primary" :disabled="!canSubmitApplication" @click="apply">提交融资申请并继续</button>
           <button v-else-if="recordingDisbursement" class="primary" :disabled="!isAdmin || !canAct || !confirmAction || !record.disbursementNote.trim()" @click="confirmDisbursement">确认放款入账并查看回执</button>
+          <button v-else-if="confirmingEquity && existingInvestment" class="primary" :disabled="busy || loading" @click="viewExistingInvestment">查看已有认购</button>
+          <button v-else-if="confirmingEquity && !equityInvestor" class="primary" :disabled="busy || loading" @click="switchEquityAccount">切换账号</button>
           <button v-else-if="confirmingEquity" class="primary" :disabled="!canConfirmEquity" @click="showEquityConfirmation = true">确认模拟认购</button>
           <button v-else-if="index < definition.steps.length - 1" class="primary" :disabled="!nextReady || busy || loading" @click="nextStep">
-            下一步：{{ definition.steps[index + 1].title }}
+            {{ kind === "receivable" && current.key === "evaluate" ? "核对申请信息" : "下一步：" + definition.steps[index + 1].title }}
           </button>
           <button v-else class="primary" :disabled="!nextReady || busy || loading" @click="finishFlow">导出办理回执</button>
         </div>
@@ -996,206 +1092,66 @@ function exportReceipt() {
         </div>
         <template v-else>
           <article
-            v-if="kind === 'receivable' && current.key === 'intake'"
+            v-if="kind === 'receivable' && current.key === 'source'"
             class="panel process-form"
           >
-            <h3>本次应收账款融资办理</h3>
-            <section class="process-substage">
-              <div class="process-substage-head">
-                <div>
-                  <h4>1. 选择并核对应收债权</h4>
-                  <p>可选应收款 {{ sourceOptions.length }} 笔</p>
-                </div>
-                <button
-                  type="button"
-                  class="secondary"
-                  :disabled="!!record.needId || !!record.applicationId || !canAct"
-                  @click="error = ''; showCustomReceivable = true"
-                >
-                  新增客户应收款
-                </button>
+            <div class="process-substage-head">
+              <div>
+                <h4>应收款资料</h4>
+                <p v-if="!need">可选应收款 {{ sourceOptions.length }} 笔</p>
               </div>
-              <label
-                >选择应收款<select
-                  v-model="record.sourceId"
-                  :disabled="!!record.needId || !!record.applicationId"
-                  @change="sourceChanged"
-                >
-                  <option value="">请选择未结清应收款</option>
-                  <option
-                    v-for="r in sourceOptions"
-                    :key="r.id"
-                    :value="String(r.id)"
-                  >
-                    {{ r.businessNo }} · {{ r.partnerName }} · 未结
-                    {{ amount(outstanding(r), r.currency) }}
-                  </option>
-                </select></label
+              <button
+                type="button"
+                class="secondary"
+                v-if="!record.needId && !record.applicationId"
+                :disabled="!canAct"
+                @click="error = ''; showCustomReceivable = true"
               >
-              <div v-if="unavailableReceivableCount" class="form-hint">
-                另有 {{ unavailableReceivableCount }} 笔应收款已进入融资申请或已完成放款，为避免重复融资，未列入本次可选业务。
-                <button class="text-button trace-jump" @click="openModule('/financing', { tab: 'applications' })">查看融资申请与进度</button>
-              </div>
-              <div v-if="payable" class="process-facts">
-                <span
-                  >往来方 <b>{{ payable.partnerName }}</b></span
+                新增客户应收款
+              </button>
+            </div>
+            <label
+              >选择应收款<select
+                v-model="record.sourceId"
+                :disabled="!!record.needId || !!record.applicationId || loading || busy"
+                @change="sourceChanged"
+              >
+                <option value="">请选择未结清应收款</option>
+                <option
+                  v-for="r in receivableSourceOptions"
+                  :key="r.id"
+                  :value="String(r.id)"
                 >
-                <span
-                  >到期日 <b>{{ payable.dueDate }}</b></span
-                >
-                <span
-                  >未结余额
-                  <b>{{
-                    amount(outstanding(payable), payable.currency)
-                  }}</b></span
-                >
-                <span
-                  >原始单据 <b>{{ payable.businessNo }}</b></span
-                >
-              </div>
-              <label v-if="payable" class="process-check">
-                <input type="checkbox" v-model="record.sourceReviewed" />
-                我已核对合同、发票、履约证明、应收余额及回款安排
-              </label>
-            </section>
-
-            <section
-              v-if="payable && record.sourceReviewed"
-              class="process-substage"
+                  {{ r.businessNo }} · {{ r.partnerName }} · 未结
+                  {{ amount(outstanding(r), r.currency) }}
+                </option>
+              </select></label
             >
-              <h4>2. 形成并评估融资需求</h4>
-              <template v-if="!need">
-                <p>
-                  将以
-                  {{
-                    payable.businessNo
-                  }}
-                  的未结余额建立本次融资需求；已放款的历史申请不能重复用于该债权。
-                </p>
-                <button :disabled="!canAct" @click="createNeed">
-                  生成关联融资需求
-                </button>
-              </template>
-              <template v-else>
-                <div class="process-facts">
-                  <span
-                    >融资需求 <b>{{ need.needNo }}</b></span
-                  >
-                  <span
-                    >金额 <b>{{ money(need.amount) }}</b></span
-                  >
-                  <span
-                    >当前状态 <b>{{ statusLabel(need.status) }}</b></span
-                  >
-                  <span
-                    >来源
-                    <b>{{
-                      need.sourceBusinessNo || payable.businessNo
-                    }}</b></span
-                  >
-                </div>
-                <div class="process-actions">
-                  <button
-                    v-if="need.status === 'DRAFT'"
-                    :disabled="!canAct"
-                    @click="needAction('submit')"
-                  >
-                    提交需求进入评估
-                  </button>
-                  <button
-                    v-if="
-                      !evaluation?.matches?.length &&
-                      ['SUBMITTED', 'MATCHED', 'NO_MATCH'].includes(need.status)
-                    "
-                    class="secondary"
-                    :disabled="!isAdmin || !canAct"
-                    @click="needAction('evaluate')"
-                  >
-                    管理员执行准入评估
-                  </button>
-                </div>
-                <p
-                  v-if="
-                    !isAdmin &&
-                    need.status !== 'DRAFT' &&
-                    !evaluation?.matches?.length
-                  "
-                  class="table-note"
-                >
-                  准入评估需要企业管理员完成；评估结果生成后会自动刷新到本环节。
-                </p>
-              </template>
-            </section>
-
-            <section
-              v-if="need && evaluation?.matches?.length"
-              class="process-substage"
-            >
-              <h4>3. 选择方案并提交融资申请</h4>
-              <div
-                v-for="m in evaluation.matches"
-                :key="m.id"
-                class="process-item"
+            <div v-if="unavailableReceivableCount && !need" class="form-hint">
+              已关联融资的应收款 {{ unavailableReceivableCount }} 笔
+              <button class="text-button trace-jump" @click="openModule('/financing', { tab: 'applications' })">查看融资申请与进度</button>
+            </div>
+            <div class="process-facts payment-facts">
+              <span
+                >往来方 <b>{{ payable?.partnerName || "—" }}</b></span
               >
-                <b
-                  >{{ m.productName }} ·
-                  {{ m.eligible ? "可申请" : "未通过" }}</b
-                >
-                <p>
-                  {{ m.institutionName }} · 参考评分 {{ m.matchScore || "—" }} ·
-                  {{
-                    m.eligible
-                      ? "参考年化 " +
-                        (Number(m.estimatedAnnualCost || 0) * 100).toFixed(2) +
-                        "%"
-                      : m.rejectedReason
-                  }}
-                </p>
-              </div>
-              <label v-if="!application"
-                >选择通过准入的方案<select
-                  v-model="record.productId"
-                  @change="chooseProduct"
-                >
-                  <option value="">请选择</option>
-                  <option
-                    v-for="m in evaluation.matches.filter((x) => x.eligible)"
-                    :key="m.id"
-                    :value="String(m.productId)"
-                  >
-                    {{ m.productName }} · {{ m.institutionName }} · 评分
-                    {{ m.matchScore }}
-                  </option>
-                </select></label
+              <span
+                >到期日 <b>{{ payable?.dueDate || "—" }}</b></span
               >
-              <div v-if="productTerms" class="process-item">
-                <b>产品材料与规则</b>
-                <p>{{ productTerms.product?.requiredMaterials }}</p>
-                <p>{{ productTerms.logic }}</p>
-              </div>
-              <template v-if="!application">
-                <label v-if="record.productId" class="process-check"
-                  ><input
-                    type="checkbox"
-                    v-model="confirmAction"
-                  />已按产品清单核对材料、用途、还款来源和条款</label
-                >
-              </template>
-              <template v-else>
-                <p>
-                  <b>申请 {{ application.applicationNo }}</b> ·
-                  {{
-                    statusLabel(application.status)
-                  }}。本申请已与需求和应收债权绑定。
-                </p>
-              </template>
-              <p
-                v-if="historicalApps.length && !application"
-                class="table-note"
+              <span
+                >未结余额
+                <b>{{
+                  payable ? amount(outstanding(payable), payable.currency) : "—"
+                }}</b></span
               >
-                已放款、已拒绝或已关闭的历史申请不会作为本次申请继续项；它们只保留为可查询记录，不能再次占用同一笔应收债权。
-              </p>
-            </section>
+              <span
+                >原始单据 <b>{{ payable?.businessNo || "—" }}</b></span
+              >
+            </div>
+            <label class="process-check">
+              <input type="checkbox" v-model="record.sourceReviewed" :disabled="!payable || !!need || loading || busy" />
+              我已核对合同、发票、履约证明、应收余额及回款安排
+            </label>
           </article>
 
           <article
@@ -1324,6 +1280,10 @@ function exportReceipt() {
                   </option>
                 </select></label
               >
+              <p v-if="!equityInvestor" class="form-hint">
+                当前账号可查看项目。模拟认购需使用已开通资格的账号。
+                <button type="button" class="secondary" :disabled="busy || loading" @click="switchEquityAccount">切换账号</button>
+              </p>
               <div v-if="event" class="process-facts">
                 <span
                   >募集用途 <b>{{ event.useOfFunds }}</b></span
@@ -1342,7 +1302,7 @@ function exportReceipt() {
               </div>
               <label v-if="trace.investments?.length"
                 >查看本账号已有认购<select v-model="record.investmentId">
-                  <option value="">办理新认购</option>
+                  <option value="">请选择已有认购</option>
                   <option
                     v-for="i in trace.investments"
                     :key="i.id"
@@ -1618,8 +1578,31 @@ function exportReceipt() {
                 </form></template
               >
             </article>
+            <article v-if="kind === 'receivable' && current.key === 'evaluate'" class="panel process-form">
+              <div class="process-facts payment-facts">
+                <span>融资需求 <b>{{ need?.needNo }}</b></span>
+                <span>预计融资金额 <b>{{ money(need?.amount) }}</b></span>
+                <span>评估状态 <b>{{ statusLabel(need?.status) }}</b></span>
+              </div>
+              <fieldset v-if="eligiblePlans.length" class="receivable-plans" :disabled="!!application || loading || busy">
+                <legend>可申请方案</legend>
+                <label v-for="plan in eligiblePlans" :key="plan.productId" class="receivable-plan" :class="{ selected: String(plan.productId) === String(record.productId) }">
+                  <input v-model="record.productId" type="radio" name="receivable-plan" :value="String(plan.productId)" />
+                  <span><strong>{{ plan.productName }}</strong><small>{{ plan.institutionName }}</small></span>
+                  <span class="receivable-plan-rate">参考年化 <strong>{{ (Number(plan.estimatedAnnualCost) * 100).toFixed(2) }}%</strong></span>
+                </label>
+              </fieldset>
+              <p v-else-if="need?.status === 'NO_MATCH'" class="form-error">当前需求没有通过准入的方案。</p>
+              <details v-if="excludedPlans.length" class="excluded-plans">
+                <summary>未通过准入的方案（{{ excludedPlans.length }}）</summary>
+                <ul>
+                  <li v-for="plan in excludedPlans" :key="plan.productId">{{ plan.productName }} · {{ plan.rejectedReason || "未通过准入" }}</li>
+                </ul>
+              </details>
+              <p v-if="application" class="table-note">已关联申请 {{ application.applicationNo }} · {{ application.productName }}</p>
+            </article>
             <article
-              v-if="kind !== 'receivable' && current.key === 'evaluate'"
+              v-else-if="current.key === 'evaluate'"
               class="panel process-form"
             >
               <h3>{{ need?.needNo }} · {{ statusLabel(need?.status) }}</h3>
@@ -1697,8 +1680,28 @@ function exportReceipt() {
                 继续，不能通过更换方案改写原申请。
               </p>
             </article>
+            <article v-if="kind === 'receivable' && current.key === 'apply'" class="panel process-form">
+              <div class="process-facts">
+                <span>应收款 <b>{{ payable?.businessNo || need?.sourceBusinessNo || "—" }}</b></span>
+                <span>融资需求 <b>{{ need?.needNo }}</b></span>
+                <span>融资金额与期限 <b>{{ money(need?.amount) }} · {{ need?.termMonths }} 个月</b></span>
+                <span>所选方案 <b>{{ application?.productName || selectedPlan?.productName }}</b></span>
+              </div>
+              <template v-if="!application">
+                <p v-if="productTerms?.product?.requiredMaterials">所需材料 · {{ productTerms.product.requiredMaterials }}</p>
+                <label class="process-check">
+                  <input v-model="confirmAction" type="checkbox" :disabled="busy || loading" />
+                  已核对产品材料、融资用途和还款来源
+                </label>
+              </template>
+              <template v-else>
+                <p>申请 {{ application.applicationNo }} · {{ statusLabel(application.status) }}</p>
+                <p v-if="application.reviewComment">{{ application.reviewComment }}</p>
+                <p v-if="['REJECTED', 'CLOSED'].includes(application.status)" class="form-error">本次申请已终止。如需重新申请，请办理另一笔。</p>
+              </template>
+            </article>
             <article
-              v-if="kind !== 'receivable' && current.key === 'apply'"
+              v-else-if="current.key === 'apply'"
               class="panel process-form"
             >
               <h3>提交与本次需求关联的申请</h3>
@@ -1820,12 +1823,17 @@ function exportReceipt() {
                 >
               </div>
               <p v-if="investmentRecord">认购 #{{ investmentRecord.id }} · {{ money(investmentRecord.amount) }} · {{ statusLabel(investmentRecord.status) }}</p>
-              <template v-else>
+              <template v-else-if="!existingInvestment && equityInvestor">
+              <div class="process-facts payment-facts">
+                <span>我的虚拟余额 <b>{{ money(equityAvailable) }}</b></span>
+                <span>本次认购上限 <b>{{ money(equityMax) }}</b></span>
+              </div>
               <label
                 >本次认购金额<input
                   v-model="record.amount"
                   type="number"
                   :min="event?.minInvestment"
+                  :max="equityMax"
                   step="0.01"
                   :disabled="!!record.investmentId"
               /></label>
@@ -1837,7 +1845,7 @@ function exportReceipt() {
                       Number(record.amount || 0)) /
                     Math.max(1, Number(event?.targetAmount || 0))
                   ).toFixed(4)
-                }}%。投资人资格与虚拟资金余额由提交接口再次校验。
+                }}%。
               </p>
               <label class="process-check"
                 ><input
@@ -1880,7 +1888,6 @@ function exportReceipt() {
                 {{ p.commentText }}
               </li>
             </ol>
-            <button v-if="finance && financeComplete(trace)" class="secondary" @click="openFundingPayment">使用该笔放款付款</button>
           </article>
         </template>
       </div>
@@ -1901,6 +1908,10 @@ function exportReceipt() {
           <button v-if="order" class="secondary" @click="openPaymentPage">支付订单 {{ order.orderNo }}</button>
           <button v-if="event" class="secondary" @click="openModule('/financing', { tab: 'equity', eventNo: event.eventNo })">股权项目 {{ event.eventNo }}</button>
           <button v-for="cash in receiptCash" :key="cash.id || cash.transactionNo" class="secondary" @click="openLedger(cash.transactionNo)">财务流水 {{ cash.transactionNo }}</button>
+        </div>
+        <div v-if="finance && finished" class="process-item">
+          <p>如需用本笔放款支付应付款，可另行发起结算。</p>
+          <button type="button" class="secondary" @click="openFundingPayment">另办应付款结算</button>
         </div>
       </template>
       <template #guide>
@@ -2016,6 +2027,27 @@ function exportReceipt() {
 }
 .process-footer .primary { margin: 0 0 0 auto; }
 .process-footer .process-pending { flex: 1 1 180px; font-size: 13px; }
+.process-toast { bottom: 78px; pointer-events: none; }
+.receivable-plans { border: 0; margin: 16px 0 0; padding: 0; min-width: 0; }
+.receivable-plans legend { padding: 0; color: #173552; font-weight: 700; }
+.process-form .receivable-plan {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #d8e4f1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.receivable-plan.selected { border-color: #477bc9; background: #eef5ff; }
+.receivable-plan input { width: auto; margin: 0; }
+.receivable-plan small { display: block; margin-top: 3px; color: #546c88; }
+.receivable-plan-rate { color: #415d7b; text-align: right; }
+.receivable-plan-rate strong { white-space: nowrap; }
+.excluded-plans { margin-top: 12px; color: #415d7b; }
+.excluded-plans summary { cursor: pointer; }
+.excluded-plans li + li { margin-top: 5px; }
 .process-complete { font-weight: 700; color: #176649 !important; }
 .case-guide { padding-left: 20px; margin: 0; color: #415d7b; line-height: 1.65; }
 .case-guide li + li { margin-top: 9px; }

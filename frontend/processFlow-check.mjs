@@ -110,22 +110,31 @@ test("wrong receivable source cannot be reused as linked financing", () => {
     record: { needId: "5", sourceId: "1" },
     application: { needId: 5, status: "SUBMITTED" },
   };
-  assert.equal(processStepGate("receivable", "intake", s), false);
+  assert.equal(processStepGate("receivable", "source", s), false);
+  assert.equal(processStepGate("receivable", "apply", s), false);
   s.need.sourceBusinessId = 1;
-  assert.equal(processStepGate("receivable", "intake", s), true);
+  assert.equal(processStepGate("receivable", "source", s), true);
+  assert.equal(processStepGate("receivable", "apply", s), true);
 });
-test("receivable intake only completes after a current non-terminal application exists", () => {
+test("receivable stages unlock from their own evidence", () => {
   const s = {
     ...base(),
-    record: { needId: "5", sourceId: "1" },
+    record: { needId: "5", sourceId: "1", sourceReviewed: true, productId: "9" },
     need: { sourceBusinessType: "RECEIVABLE", sourceBusinessId: 1 },
-    application: { needId: 5, status: "SUBMITTED" },
   };
-  assert.equal(processStepGate("receivable", "intake", s), true);
+  assert.equal(processStepGate("receivable", "source", { ...s, need: null }), false);
+  assert.equal(processStepGate("receivable", "source", s), true);
+  assert.equal(processStepGate("receivable", "evaluate", s), false);
+  s.evaluation = { matches: [{ productId: 9, eligible: true }] };
+  assert.equal(processStepGate("receivable", "evaluate", s), true);
+  assert.equal(processStepGate("receivable", "apply", s), false);
+  s.application = { needId: 5, status: "SUBMITTED" };
+  assert.equal(processStepGate("receivable", "apply", s), true);
+  assert.equal(processStepGate("receivable", "approval", s), false);
   s.application.status = "REJECTED";
-  assert.equal(processStepGate("receivable", "intake", s), false);
+  assert.equal(processStepGate("receivable", "apply", s), false);
   s.application.status = "CLOSED";
-  assert.equal(processStepGate("receivable", "intake", s), false);
+  assert.equal(processStepGate("receivable", "apply", s), false);
 });
 test("rejected application cannot proceed to approval or disbursement", () => {
   let s = {
@@ -225,7 +234,7 @@ test("financing decisions return to the same workflow and application", () => {
   assert.deepEqual(financingReturn(query, "approve"), {
     path: "/business-process/receivable", query: { step: "disburse", applicationId: "8" },
   });
-  assert.equal(financingReturn(query, "reject").query.step, "intake");
+  assert.equal(financingReturn(query, "reject").query.step, "apply");
   assert.equal(financingReturn({ ...query, returnKind: "payment" }, "approve"), null);
   const rejected = { application: { id: 8, status: "REJECTED" } };
   assert.equal(processTerminal("receivable", { applicationId: "8" }, rejected), true);

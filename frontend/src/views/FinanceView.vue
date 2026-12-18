@@ -45,7 +45,7 @@ function openCashflowFinancing () { router.push('/financing?from=cashflow') }
 function createReceivableFinancing (item) {
   router.push({
     path: '/business-process/receivable',
-    query: { step: 'intake', sourceId: String(item.id) }
+    query: { step: 'source', sourceId: String(item.id) }
   })
 }
 function createPayablePayment (item) {

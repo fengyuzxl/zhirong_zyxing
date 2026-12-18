@@ -120,19 +120,18 @@ export const processDefinitions = {
     title: "应收账款融资",
     steps: [
       step(
-        "intake",
-        "债权核验、评估与申请提交",
-        "在同一办理环节完成应收债权核验、生成关联融资需求、准入评估、方案选择和申请提交。每个操作都会保留结果；提交后才进入独立的审核、审批和放款环节。",
+        "source",
+        "核对应收债权",
+        "核对原始债权，按未结余额生成与该应收款关联的融资需求。",
         "财务经办人",
         [
           "合同、发票及履约证明",
           "应收余额及债务人信息",
           "确权或回款安排",
-          "产品材料清单",
         ],
-        "已提交一笔与当前应收债权对应的融资申请",
+        "已生成与当前应收债权关联的融资需求",
       ),
-      ...financeSteps.slice(3),
+      ...financeSteps.slice(1),
     ],
   },
   equity: {
@@ -273,7 +272,7 @@ export function financingReturn(query, action) {
   if (!["cashflow", "receivable"].includes(kind) || typeof id !== "string" || !/^\d+$/.test(id)) return null;
   const step = action === "approve" ? "disburse"
     : action === "disburse" ? "receipt"
-    : action === "reject" ? (kind === "receivable" ? "intake" : "apply")
+    : action === "reject" ? "apply"
     : processDefinitions[kind].steps.find(item => item.key === query.returnStep)?.key || "approval";
   return { path: "/business-process/" + kind, query: { step, applicationId: id } };
 }
@@ -324,15 +323,12 @@ export function processStepGate(kind, key, state) {
       ["SUBMITTED", "SUPPLEMENT", "REVIEWING", "APPROVED", "DISBURSED"].includes(application.status);
     const linkedReceivable = need?.sourceBusinessType === "RECEIVABLE" &&
       record.sourceId && String(need.sourceBusinessId) === String(record.sourceId);
-    if (kind === "receivable" && key === "intake")
-      return Boolean(liveApplication && linkedReceivable);
+    if (kind === "receivable" && key === "source")
+      return Boolean(linkedReceivable && (record.sourceReviewed || linkedApplication));
+    if (kind === "receivable" && key === "apply")
+      return Boolean(linkedReceivable && liveApplication);
     if (key === "source")
-      return (
-        record.sourceReviewed &&
-        (kind === "cashflow" ||
-          activeReceivable(payable, "RECEIVABLE") ||
-          (!!need && String(need.sourceBusinessId) === String(record.sourceId)))
-      );
+      return record.sourceReviewed;
     if (key === "need")
       return (
         !!need &&
