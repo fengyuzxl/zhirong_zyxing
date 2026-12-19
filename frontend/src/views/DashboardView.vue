@@ -360,7 +360,7 @@ watch(showData, (dataPage) => {
             <div class="surface-heading"><h2 id="follow-up-title">待跟进</h2></div>
             <ul class="follow-up-list">
               <li v-for="item in visibleFollowUps" :key="item.field">
-                <RouterLink :to="{ path: item.path, query: { tab: item.tab } }">
+                <RouterLink :to="{ path: item.path, query: { tab: item.tab, followUp: item.field } }">
                   <span>{{ item.label }}</span>
                   <strong :class="{ 'has-items': followUpCount(item) > 0 }">
                     {{ errors[item.resource] ? "读取失败" : (followUpCount(item) ?? "—") }}

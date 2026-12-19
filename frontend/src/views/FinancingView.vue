@@ -3,6 +3,9 @@ import { vLocateRecord } from '../locateRecord'
 import { financingReturn } from '../processFlow'
 import AiInsightReport from '../components/AiInsightReport.vue'
 import BusinessWorkbench from '../components/BusinessWorkbench.vue' 
+import FollowUpDetail from '../components/FollowUpDetail.vue'
+import FollowUpList from '../components/FollowUpList.vue'
+import { useFollowUpPage } from '../useFollowUpPage'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, session } from '../session'
@@ -11,7 +14,38 @@ const route=useRoute(), router=useRouter()
 const active=ref('overview'),overview=ref({}),needs=ref([]),products=ref([]),apps=ref([]),participants=ref([]),peerLoans=ref([]),equityEvents=ref([]),holdings=ref([]),evaluation=ref(null),selectedNeed=ref(null),productExplain=ref(null),cashflowRecommendation=ref({}),aiInsights=ref({insights:[],dataSources:[]}),moduleAi=ref(null),moduleAiLoading=ref(false),error=ref(''),loading=ref(false),productQuery=ref(''),applicationQuery=ref('')
 const canAdmin=computed(()=>session.user?.roles?.includes('企业管理员'))
 const filteredProducts=computed(()=>{const q=productQuery.value.toLowerCase();return q?products.value.filter(x=>Object.values(x).join(' ').toLowerCase().includes(q)):products.value})
-const filteredApps=computed(()=>{const q=applicationQuery.value.trim().toLowerCase();return q?apps.value.filter(x=>[x.applicationNo,x.needNo,x.productName,x.institutionName,x.status,x.cashTransactionNo].join(' ').toLowerCase().includes(q)):apps.value})
+const followingApplications = computed(() => active.value === 'applications' && route.query.followUp === 'reviewingCount')
+const filteredApps = computed(() => {
+  const rows = followingApplications.value ? apps.value.filter(x => ['SUBMITTED', 'SUPPLEMENT', 'REVIEWING'].includes(x.status)) : apps.value
+  const query = applicationQuery.value.trim().toLowerCase()
+  return query ? rows.filter(x => [x.applicationNo, x.needNo, x.productName, x.institutionName, x.status, x.cashTransactionNo].join(' ').toLowerCase().includes(query)) : rows
+})
+const { page: applicationPage, pageSize, rows: shownApps, total: applicationTotal, totalPages: applicationPages } =
+  useFollowUpPage(filteredApps, applicationQuery)
+const chosenApplication = ref(null)
+const applicationSections = computed(() => {
+  const application = chosenApplication.value
+  if (!application) return []
+  const need = needs.value.find(row => row.id === application.needId)
+  return [
+    { fields: [
+      ['申请编号', application.applicationNo], ['状态', status(application.status)],
+      ['申请金额', currency(application.applyAmount)], ['资金用途', application.purpose],
+      ['处理意见', application.reviewComment || null],
+    ] },
+    { title: '关联融资需求', fields: [
+      ['需求编号', application.needNo], ['期限', need?.termMonths ? need.termMonths + ' 个月' : null],
+      ['还款来源', need?.repaymentSource], ['担保方式', need?.guaranteeType],
+    ] },
+    { title: '融资产品', fields: [['产品', application.productName], ['机构', application.institutionName]] },
+  ]
+})
+function reviewFollowUp(action) {
+  if (!chosenApplication.value || !canAdmin.value) return
+  const id = chosenApplication.value.id
+  chosenApplication.value = null
+  advance(id, action)
+}
 const financingDistribution=computed(()=>{const colors=['#497de0','#6f50c9','#3fa47d'];const rows=overview.value.distribution||[];const total=rows.reduce((sum,x)=>sum+Number(x.amount||0),0);return rows.map((x,index)=>({...x,color:colors[index%colors.length],percent:total?Number(x.amount||0)/total*100:0}))})
 const distributionGradient=computed(()=>{let position=0;const parts=financingDistribution.value.map(x=>{const end=position+x.percent;const part=`${x.color} ${position.toFixed(2)}% ${end.toFixed(2)}%`;position=end;return part});return parts.length?`conic-gradient(${parts.join(',')})`:'conic-gradient(#e5ebf5 0 100%)'})
 const distributionTotal=computed(()=>financingDistribution.value.reduce((sum,x)=>sum+Number(x.amount||0),0))
@@ -73,8 +107,8 @@ function applyRouteQuery(){if(route.query.tab&&tabs.some(([key])=>key===route.qu
 watch(()=>route.fullPath,applyRouteQuery)
 onMounted(async()=>{applyRouteQuery();await load()})
 </script>
-<template><section class="financing-page"><header class="financing-header"><div><p class="eyebrow">融资中台 / 需求匹配与申请管理</p><h1>融资管理系统</h1><p>从融资需求、方案推荐、正式申请到放款与股权投资，形成可跟踪的融资闭环。</p></div><div><span class="role-tag">当前角色：{{session.user?.roles?.join('、')}}</span><button class="secondary" @click="load">{{loading?'刷新中…':'刷新数据'}}</button></div></header><p v-if="error" class="form-error">{{error}}</p><nav class="finance-tabs"><button v-for="[key,label] in tabs" :key="key" :class="{selected:active===key}" @click="active=key">{{label}}</button></nav>
-<BusinessWorkbench module="financing" :tab="active" :data="{ needs, products, apps, peerLoans, equityEvents }" @reuse-need="reuseNeedDraft" />
+<template><section class="financing-page" :class="{ 'follow-up-page': followingApplications }"><header v-if="!followingApplications" class="financing-header"><div><p class="eyebrow">融资中台 / 需求匹配与申请管理</p><h1>融资管理系统</h1><p>从融资需求、方案推荐、正式申请到放款与股权投资，形成可跟踪的融资闭环。</p></div><div><span class="role-tag">当前角色：{{session.user?.roles?.join('、')}}</span><button class="secondary" @click="load">{{loading?'刷新中…':'刷新数据'}}</button></div></header><p v-if="error && !followingApplications" class="form-error">{{error}}</p><nav v-if="!followingApplications" class="finance-tabs"><button v-for="[key,label] in tabs" :key="key" :class="{selected:active===key}" @click="active=key">{{label}}</button></nav>
+<BusinessWorkbench v-if="!followingApplications" module="financing" :tab="active" :data="{ needs, products, apps, peerLoans, equityEvents }" @reuse-need="reuseNeedDraft" />
 
 <template v-if="active==='overview'">
   <article class="financing-hero"><div><span>融资可行性</span><strong>{{overview.lowRiskCount?'存在可行方案':'待完成需求评估'}}</strong><p>需求 {{overview.needCount||0}} 项，已推荐方案 {{overview.matchedCount||0}} 项，申请 {{overview.applicationCount||0}} 笔。</p></div><div><button @click="active='needs'">发起融资需求</button><button class="light" @click="active='applications'">查看申请进度</button></div></article>
@@ -86,7 +120,35 @@ onMounted(async()=>{applyRouteQuery();await load()})
 <template v-else-if="active==='match'"><div class="section-heading"><div><h2>评估、推荐与申请</h2><p>通过准入规则的产品可直接提交融资申请。</p></div></div><p v-if="evaluation && !evaluation.matches.some(x=>x.eligible)" class="form-error">当前没有满足额度、期限和成本条件的产品。可调整融资金额或期限后重新评估。</p><article v-if="!evaluation" class="panel empty-panel"><h2>请选择融资需求</h2><p>请从“融资需求”进入已匹配项目。</p></article><template v-else><article class="panel"><h2>推荐方案：{{selectedNeed?.needNo}}</h2><table><thead><tr><th>排名</th><th>产品 / 机构</th><th>评分</th><th>年化成本</th><th>结果</th><th>操作</th></tr></thead><tbody><tr v-for="x in evaluation.matches" :key="x.id"><td>{{x.rankNo||'—'}}</td><td>{{x.productName}}<small class="detail-text">{{x.institutionName}} · {{type(x.productType)}}</small></td><td>{{x.matchScore||'—'}}</td><td>{{x.estimatedAnnualCost?percent(x.estimatedAnnualCost):'—'}}</td><td><span :class="['badge',x.eligible?'active':'disabled']">{{x.eligible?'可申请':x.rejectedReason}}</span></td><td><button v-if="x.eligible" class="text-button" @click="createApplication(x)">提交融资申请</button></td></tr></tbody></table></article><article class="panel"><h2>风险画像</h2><div v-for="x in evaluation.risks" :key="x.riskScore" class="risk-profile"><strong>{{x.riskLevel}} · 综合风险 {{x.riskScore}}</strong><p>{{x.attentionText}}</p></div></article></template></template>
 <template v-else-if="active==='loan'"><article class="panel financing-form-panel"><h2>用户间虚拟借贷</h2><form class="financing-form" @submit.prevent="createLoan"><select v-model="loanForm.lenderUserId" required><option disabled value="">选择出借人</option><option v-for="x in participants.filter(y=>y.identityType==='LENDER')" :key="x.userId" :value="x.userId">{{x.realName}} · 可用 {{currency(x.virtualFund)}}</option></select><input v-model="loanForm.amount" type="number" placeholder="借款金额" required/><input v-model="loanForm.termMonths" type="number" placeholder="期限（月）" required/><input v-model="loanForm.annualRate" type="number" step="0.001" placeholder="年化利率" required/><input v-model="loanForm.purpose" placeholder="用途" required/><button>提交贷款申请</button></form></article><article class="panel"><table><thead><tr><th>编号</th><th>借款人</th><th>出借人</th><th>金额</th><th>状态</th><th>操作</th></tr></thead><tbody><tr v-for="x in peerLoans" :key="x.id"><td>{{x.loanNo}}</td><td>{{x.borrowerName}}</td><td>{{x.lenderName}}</td><td>{{currency(x.principal)}}</td><td>{{x.status}}</td><td><template v-if="x.lenderUsername===session.user?.username||canAdmin"><button v-if="x.status==='REQUESTED'" class="text-button" @click="reviewLoan(x.id,'approve')">同意</button><button v-if="x.status==='REQUESTED'" class="danger-link" @click="reviewLoan(x.id,'reject')">拒绝</button><button v-if="x.status==='APPROVED'" class="text-button" @click="disburseLoan(x.id)">发放资金</button></template></td></tr></tbody></table></article></template>
 <template v-else-if="active==='equity'"><article v-if="canAdmin" class="panel financing-form-panel"><h2>创建股权融资事件</h2><form class="financing-form" @submit.prevent="createEquity"><input v-model="equityForm.eventName" placeholder="融资事件名称" required/><input v-model="equityForm.targetAmount" type="number" placeholder="目标募资金额" required/><input v-model="equityForm.equityPercent" type="number" step="0.01" placeholder="出让股权(%)" required/><input v-model="equityForm.preMoneyValuation" type="number" placeholder="投前估值" required/><input v-model="equityForm.minInvestment" type="number" placeholder="最低投资额" required/><input v-model="equityForm.startDate" type="date" required/><input v-model="equityForm.endDate" type="date" required/><input v-model="equityForm.useOfFunds" placeholder="资金用途" required/><button>创建并开放投资</button></form></article><div class="equity-layout"><article class="panel"><h2>融资事件</h2><div v-for="x in equityEvents" :key="x.id" class="equity-event" v-locate-record="x.eventNo === route.query.eventNo"><div><span :class="['badge',x.status==='OPEN'?'active':'disabled']">{{x.status==='OPEN'?'开放中':'已关闭'}}</span><h3>{{x.eventName}}</h3><p>{{x.eventNo}} · {{x.useOfFunds}}</p></div><div class="equity-stats"><span>已募 {{currency(x.raisedAmount)}} / {{currency(x.targetAmount)}}</span><small>出让 {{x.equityPercent}}% · 最低 {{currency(x.minInvestment)}}</small></div><form v-if="x.status==='OPEN'" @submit.prevent="invest(x)"><input v-model="investmentAmounts[x.id]" type="number" :min="x.minInvestment" placeholder="投资金额" required/><button>确认投资</button><button v-if="canAdmin" class="danger-link" type="button" @click="closeEquity(x.id)">关闭投资</button></form></div></article><article class="panel"><h2>股权结构表</h2><table><thead><tr><th>股东</th><th>账号</th><th>累计投资</th><th>持股比例</th></tr></thead><tbody><tr v-for="x in holdings" :key="x.username"><td>{{x.shareholderName}}</td><td>{{x.username}}</td><td>{{currency(x.investedAmount)}}</td><td>{{Number(x.holdingPercent).toFixed(2)}}%</td></tr></tbody></table></article></div></template>
+<FollowUpList
+  v-else-if="followingApplications"
+  v-model:search="applicationQuery" v-model:page="applicationPage"
+  title="处理中融资申请" search-label="搜索融资申请" placeholder="申请编号、用途、产品或机构"
+  empty="暂无处理中的融资申请。" :loading="loading" :error="error"
+  v-model:page-size="pageSize" :total="applicationTotal" :total-pages="applicationPages" @refresh="load"
+>
+  <table class="follow-up-grid">
+    <colgroup><col style="width:23%"><col><col style="width:19%"><col style="width:15%"><col style="width:11%"><col class="follow-up-action-col"></colgroup>
+    <thead><tr><th>申请编号</th><th>用途</th><th>产品</th><th class="follow-up-number">申请金额</th><th>状态</th><th>操作</th></tr></thead>
+    <tbody>
+      <tr v-for="item in shownApps" :key="item.id">
+        <td :title="item.applicationNo">{{ item.applicationNo }}</td>
+        <td :title="item.purpose">{{ item.purpose || '—' }}</td>
+        <td :title="item.productName">{{ item.productName }}</td>
+        <td class="follow-up-number">{{ currency(item.applyAmount) }}</td>
+        <td><span class="badge warning">{{ status(item.status) }}</span></td>
+        <td><button class="secondary follow-up-detail-button" @click="chosenApplication = item">查看详情</button></td>
+      </tr>
+    </tbody>
+  </table>
+</FollowUpList>
 <template v-else-if="active==='applications'"><div class="section-heading"><div><h2>融资申请与进度</h2><p>每笔申请均可跳转回关联需求、财务入账和放款后的支付资金使用；将鼠标停在单号上可查看跨模块位置。</p></div></div><article class="quick-query-panel"><label>定位融资申请<input v-model="applicationQuery" placeholder="申请编号、需求、产品、机构或财务流水号"/></label><span>匹配 {{ filteredApps.length }} 笔</span></article><article class="panel"><table><thead><tr><th>申请编号</th><th>关联需求</th><th>产品 / 机构</th><th>申请金额</th><th>状态</th><th>流程与跳转</th></tr></thead><tbody><tr v-for="x in filteredApps" :key="x.id" v-locate-record="x.applicationNo === route.query.applicationNo"><td><b class="trace-number" title="融资管理 ＞ 申请与进度：本申请\n财务管理 ＞ 收支与往来：放款自动生成收入流水\n支付风控 ＞ 支付订单：可将已放款融资作为付款资金来源\n支付风控 ＞ 自动对账与支付风控：付款后产生对账与风险记录">{{x.applicationNo}}</b></td><td>{{x.needNo}}<small class="detail-text">{{x.purpose}}</small></td><td>{{x.productName}}<small class="detail-text">{{x.institutionName}}</small></td><td>{{currency(x.applyAmount)}}</td><td><span class="badge warning">{{status(x.status)}}</span><small v-if="x.cashTransactionNo" class="detail-text"><b class="trace-number" title="财务管理 ＞ 收支与往来：本笔放款收入\n财务管理 ＞ 报表与预测：计入现金流和预测\n融资管理 ＞ 申请与进度：对应本融资申请">已自动入账：{{x.cashTransactionNo}}</b></small></td><td class="action-cell"><button class="text-button" @click="openEvaluation(x.needId)">查看需求与评估</button><button class="text-button" @click="active='products';productQuery=x.productName">查看产品条款</button><button v-if="x.cashTransactionNo" class="text-button" @click="openFinanceFlow(x)">查看财务入账</button><button v-if="x.status==='DISBURSED'" class="text-button" @click="router.push({path:'/business-process/cashflow',query:{applicationId:x.id,step:'payment'}})">查看资金使用与付款</button><template v-if="canAdmin"><button v-if="['SUBMITTED','SUPPLEMENT','REVIEWING'].includes(x.status)" class="text-button" @click="advance(x.id,'approve')">批准申请</button><button v-if="['SUBMITTED','SUPPLEMENT','REVIEWING'].includes(x.status)" class="danger-link" @click="advance(x.id,'reject')">拒绝申请</button><button v-if="x.status==='APPROVED'" class="text-button" @click="advance(x.id,'disburse')">确认放款</button></template></td></tr></tbody></table></article></template>
+<FollowUpDetail :open="!!chosenApplication" title="融资申请详情" :sections="applicationSections" @close="chosenApplication = null">
+  <template v-if="canAdmin && chosenApplication" #actions>
+    <button class="secondary follow-up-danger" @click="reviewFollowUp('reject')">拒绝申请</button>
+    <button class="primary" @click="reviewFollowUp('approve')">批准申请</button>
+  </template>
+</FollowUpDetail>
 <div v-if="productExplain" class="checkout-mask" @click.self="productExplain=null"><article class="checkout-dialog financing-guide"><button class="checkout-close" @click="productExplain=null">×</button><h2>{{productExplain.product.productName}}：完整融资说明</h2><p><b>机构与类型：</b>{{productExplain.product.institutionName}} · {{type(productExplain.product.productType)}}</p><p><b>额度与期限：</b>{{currency(productExplain.product.minAmount)}} 至 {{currency(productExplain.product.maxAmount)}}；{{productExplain.product.minTermMonths||'—'}}–{{productExplain.product.maxTermMonths||'—'}} 月。</p><p><b>定价与还款：</b>年利率 {{percent(productExplain.product.annualRate)}}，服务费 {{percent(productExplain.product.feeRate)}}，担保费 {{percent(productExplain.product.guaranteeFeeRate)}}；{{productExplain.product.repaymentMethod||'以合同约定为准'}}。</p><p><b>申请材料：</b>{{materials(productExplain.product.requiredMaterials)}}</p><p><b>评估逻辑：</b>{{productExplain.logic}}</p><h3>准入与评分规则</h3><ul><li v-for="x in productExplain.rules" :key="x.ruleCode"><b>{{x.ruleName}}</b>：{{x.fieldCode}} {{x.operatorCode}} {{x.compareValue}}；{{x.rejectReason||'不满足时不进入推荐方案'}}。</li><li v-if="!productExplain.rules.length">本产品使用额度、期限、综合成本和企业风险画像的基础校验。</li></ul><button class="primary" @click="productExplain=null">我知道了</button></article></div>
 </section><p v-if="adminFeedback && !adminReview" role="status" class="form-hint">{{adminFeedback}}</p>
 <div v-if="adminReview && canAdmin" class="checkout-mask" @click.self="!adminBusy && (adminReview=null)"><article class="checkout-dialog financing-guide" role="dialog" aria-modal="true" aria-label="管理员申请处理"><h2>{{adminReview.label}}</h2><p>请核对本申请材料、用途、金额和处理依据。审批决定会写入操作时间线；批准不代表已经放款。</p><label>处理意见与核验依据<textarea v-model="adminNote" rows="4" maxlength="500" placeholder="填写核对的资料、处理理由及必要的后续要求" :disabled="adminBusy"></textarea></label><p v-if="adminReview.action==='disburse'">确认前应核对到账凭证和收款账户；此操作会记录放款并同步财务流水。</p><p role="status">{{adminFeedback}}</p><div class="report-actions"><button class="secondary" :disabled="adminBusy" @click="adminReview=null">取消</button><button class="primary" :disabled="adminBusy || !adminNote.trim()" @click="submitAdminReview">{{adminBusy?'提交中…':'确认'+adminReview.label}}</button></div></article></div>

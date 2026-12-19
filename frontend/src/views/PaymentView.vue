@@ -1,6 +1,9 @@
 <script setup>
 import { vLocateRecord } from '../locateRecord'
 import DetailDialog from '../components/DetailDialog.vue'
+import FollowUpDetail from '../components/FollowUpDetail.vue'
+import FollowUpList from '../components/FollowUpList.vue'
+import { useFollowUpPage } from '../useFollowUpPage'
 import AiInsightReport from '../components/AiInsightReport.vue'
 import BusinessWorkbench from '../components/BusinessWorkbench.vue' 
 import { computed, onMounted, ref, watch } from 'vue'
@@ -13,15 +16,142 @@ const tabs = [{ key: 'overview', label: '支付驾驶舱' }, { key: 'orders', la
 const active = ref('overview'), loading = ref(false), error = ref(''), overview = ref({}), channels = ref([]), methods = ref([]), orders = ref([]), transactions = ref([]), reconciliation = ref([]), risks = ref([]), route = ref(null), routeTrialResult = ref(null), routeTrialMessage = ref('请从下方选择一个渠道，开始独立试算。'), routeTrial = ref({ amount: '', currency: 'CNY' }), selectedRouteChannel = ref(null), reconResult = ref(null), riskScan = ref(null), checkout = ref(null), checkoutResult = ref(null), orderQuery = ref(''), riskQuery = ref(''), reconDetails = ref([]), selectedBatch = ref(''), showRiskGuide = ref(false), currencyHint = ref(''), payables = ref([]), fundingSources = ref([]), aiInsights = ref({ insights: [], dataSources: [] }), moduleAi = ref(null), moduleAiLoading = ref(false)
 const canWrite = computed(() => ['企业管理员', '普通用户'].some(role => session.user?.roles?.includes(role)))
 const isAdmin = computed(() => session.user?.roles?.includes('企业管理员'))
+const followingRisks = computed(() => active.value === 'risk' && pageRoute.query.followUp === 'riskCount')
+const followingDifferences = computed(() => active.value === 'reconciliation' && pageRoute.query.followUp === 'differenceCount')
+const inFollowUp = computed(() => followingRisks.value || followingDifferences.value)
+const isPendingRisk = item => ['OPEN', 'REVIEWING'].includes(item.status)
+const pendingDifferences = ref([])
+const differenceSearch = ref('')
+const filteredDifferences = computed(() => {
+  const query = differenceSearch.value.trim().toLowerCase()
+  return query ? pendingDifferences.value.filter(row =>
+    [row.orderNo, row.channelOrderNo, row.batchNo, row.differenceReason].join(' ').toLowerCase().includes(query),
+  ) : pendingDifferences.value
+})
+const { page: differencePage, pageSize: differencePageSize, rows: shownDifferences, total: differenceTotal, totalPages: differencePages } =
+  useFollowUpPage(filteredDifferences, differenceSearch)
+const pendingDifferenceLoading = ref(false)
+const pendingDifferenceError = ref('')
+const chosenRisk = ref(null)
+const chosenDifference = ref(null)
+const detailBusy = ref(false)
+const detailError = ref('')
+const differenceEvidence = ref('')
+const differenceComment = ref('')
+watch([followingDifferences, reconciliation, () => overview.value.differenceCount], async ([following, batches, count], _, onCleanup) => {
+  pendingDifferences.value = []
+  pendingDifferenceError.value = ''
+  pendingDifferenceLoading.value = false
+  if (!following || !count) return
+  let current = true
+  onCleanup(() => { current = false })
+  pendingDifferenceLoading.value = true
+  try {
+    const details = await Promise.all(batches.filter(batch => Number(batch.differenceCount) > 0).map(async batch => {
+      const rows = await api(`/api/payment/reconciliation/${encodeURIComponent(batch.batchNo)}/details`)
+      return rows.filter(row => row.status === 'OPEN').map(row => ({ ...row, batchNo: batch.batchNo }))
+    }))
+    if (current) pendingDifferences.value = details.flat()
+  } catch (e) {
+    if (current) pendingDifferenceError.value = e.message
+  } finally {
+    if (current) pendingDifferenceLoading.value = false
+  }
+})
+const differenceOrder = computed(() => {
+  const item = chosenDifference.value
+  if (!item) return null
+  return orders.value.find(row => row.status === 'SUCCESS' && [item.orderNo, item.channelOrderNo].includes(row.orderNo))
+})
+function openRiskDetail(item) {
+  detailError.value = ''
+  chosenRisk.value = item
+}
+function openDifferenceDetail(item) {
+  detailError.value = ''
+  differenceEvidence.value = ''
+  differenceComment.value = ''
+  chosenDifference.value = item
+}
+async function saveFollowUp(action, close) {
+  if (!isAdmin.value || detailBusy.value) return
+  detailBusy.value = true
+  detailError.value = ''
+  try {
+    await action()
+    close()
+    await loadAll()
+  } catch (e) {
+    detailError.value = e.message
+  } finally {
+    detailBusy.value = false
+  }
+}
+function submitRisk(action) {
+  const id = chosenRisk.value?.id
+  if (!id) return
+  return saveFollowUp(
+    () => api(`/api/payment/risks/${id}/handle?action=${action}`, { method: 'POST' }),
+    () => { chosenRisk.value = null },
+  )
+}
+function submitDifference() {
+  if (!chosenDifference.value || !differenceOrder.value || !differenceEvidence.value || !differenceComment.value) return
+  const evidence = differenceEvidence.value
+  const comment = differenceComment.value
+  return saveFollowUp(
+    () => api(`/api/flow/payment/${differenceOrder.value.id}/differences/${chosenDifference.value.id}/resolve`, {
+      method: 'POST', body: JSON.stringify({ evidence, comment }),
+    }),
+    () => { chosenDifference.value = null },
+  )
+}
 const orderForm = ref({ payeePartnerId: '2', payableId: '', amount: '', purpose: '供应商货款支付', paymentMethodId: '', currency: 'CNY', fundingApplicationId: '' })
 const partnerOptions = ref([])
 const currency = value => new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY', minimumFractionDigits: 2 }).format(Number(value || 0))
 const percent = value => `${(Number(value || 0) * 100).toFixed(1)}%`
 const orderStatus = value => ({ CREATED: '已创建', SUBMITTED: '待支付', PAYING: '支付中', PAYMENT_REVIEW: '待管理员确认', SUCCESS: '支付成功', FAILED: '支付失败', CLOSED: '已关闭' }[value] || value)
 const riskLevel = value => ({ LOW: '低风险', MEDIUM: '中风险', HIGH: '高风险' }[value] || value)
+const riskRule = value => ({ LARGE_PAYMENT: '大额支付', HIGH_FREQUENCY: '高频支付', NIGHT_PAYMENT: '夜间支付', ABNORMAL_CHANNEL: '异常渠道', DUPLICATE_PAYMENT: '重复付款', BLACKLIST: '黑名单命中' }[value] || value)
+const differenceType = value => ({ PLATFORM_ONLY: '平台未达', CHANNEL_ONLY: '渠道未达', AMOUNT_MISMATCH: '金额不一致', TIME_MISMATCH: '时间不一致' }[value] || value)
+const dateTime = value => value ? String(value).replace('T', ' ').slice(0, 19) : '—'
+const amountOrDash = value => value == null ? '—' : currency(value)
+const riskSections = computed(() => {
+  const risk = chosenRisk.value
+  if (!risk) return []
+  const order = orders.value.find(row => row.id === risk.orderId)
+  return [{ fields: [
+    ['关联订单', risk.orderNo], ['收款方', order?.payeeName], ['订单金额', amountOrDash(risk.amount)],
+    ['支付用途', order?.purpose], ['风险规则', riskRule(risk.ruleCode)], ['风险等级', riskLevel(risk.riskLevel)],
+    ['风险得分', risk.riskScore], ['状态', risk.status === 'REVIEWING' ? '核查中' : '待处理'],
+    ['发现时间', dateTime(risk.createdAt)], ['风险原因', risk.reasonText],
+  ] }]
+})
+const differenceSections = computed(() => {
+  const item = chosenDifference.value
+  if (!item) return []
+  return [
+    { fields: [['差异类型', differenceType(item.differenceType)], ['判定依据', item.differenceReason]] },
+    { title: '平台交易', fields: [
+      ['订单号', item.orderNo], ['交易号', item.transactionNo], ['金额', amountOrDash(item.platformAmount)],
+      ['交易时间', dateTime(item.platformCallbackAt || item.platformRequestAt)],
+    ] },
+    { title: '渠道账单', fields: [
+      ['渠道', item.channelName], ['订单号', item.channelOrderNo], ['交易号', item.channelTransactionNo],
+      ['账单导入批次', item.importBatchNo], ['金额', amountOrDash(item.channelAmount)],
+      ['交易时间', dateTime(item.channelTransactionTime)],
+    ] },
+  ]
+})
 const reconStatus = value => ({ COMPLETED: '已完成', RUNNING: '执行中', PENDING: '待执行', FAILED: '失败' }[value] || value)
 const filteredOrders = computed(() => { const q=orderQuery.value.trim().toLowerCase(); return !q?orders.value:orders.value.filter(x=>[x.orderNo,x.payeeName,x.purpose,x.channelName,x.status,x.amount].join(' ').toLowerCase().includes(q)) })
-const filteredRisks = computed(() => { const q=riskQuery.value.trim().toLowerCase(); return !q?risks.value:risks.value.filter(x=>[x.orderNo,x.ruleCode,x.reasonText,x.status].join(' ').toLowerCase().includes(q)) })
+const filteredRisks = computed(() => {
+  const rows = followingRisks.value ? risks.value.filter(isPendingRisk) : risks.value
+  const query = riskQuery.value.trim().toLowerCase()
+  return query ? rows.filter(x => [x.orderNo, x.ruleCode, riskRule(x.ruleCode), x.reasonText, x.status].join(' ').toLowerCase().includes(query)) : rows
+})
+const { page: riskPage, pageSize: riskPageSize, rows: shownRisks, total: riskTotal, totalPages: riskPages } =
+  useFollowUpPage(filteredRisks, riskQuery)
 const payableOptions = computed(() => payables.value.filter(x => ['OPEN','PARTIAL','OVERDUE'].includes(x.status) && Number(x.totalAmount) > Number(x.settledAmount)))
 const selectedPayable = computed(() => payableOptions.value.find(item => Number(item.id) === Number(orderForm.value.payableId)))
 function goToOrder(item){ orderQuery.value=item.orderNo || String(item.orderId||''); active.value='orders'; window.scrollTo({top:0,behavior:'smooth'}) }
@@ -84,15 +214,15 @@ onMounted(async () => { applyRouteQuery(); await loadAll(); applyPayableQuery() 
 </script>
 
 <template>
-  <section class="payment-page">
-    <header class="payment-header"><div><p class="eyebrow">支付中台 / 支付运营与风险控制</p><h1>支付管理系统</h1><p>订单、智能路由、模拟支付、自动对账和风控预警统一闭环管理。</p></div><div><span class="role-tag">当前角色：{{ session.user?.roles?.join('、') }}</span><button class="secondary" @click="loadAll">{{ loading ? '刷新中…' : '刷新数据' }}</button></div></header>
-    <p v-if="error" class="form-error">{{ error }}</p>
-    <nav class="finance-tabs"><button v-for="tab in tabs" :key="tab.key" :class="{ selected: active === tab.key }" @click="active = tab.key">{{ tab.label }}</button></nav>
-<BusinessWorkbench module="payment" :tab="active" :data="{ orders, transactions, channels, risks, reconDetails }" />
+  <section class="payment-page" :class="{ 'follow-up-page': inFollowUp }">
+    <header v-if="!inFollowUp" class="payment-header"><div><p class="eyebrow">支付中台 / 支付运营与风险控制</p><h1>支付管理系统</h1><p>订单、智能路由、模拟支付、自动对账和风控预警统一闭环管理。</p></div><div><span class="role-tag">当前角色：{{ session.user?.roles?.join('、') }}</span><button class="secondary" @click="loadAll">{{ loading ? '刷新中…' : '刷新数据' }}</button></div></header>
+    <p v-if="error && !inFollowUp" class="form-error">{{ error }}</p>
+    <nav v-if="!inFollowUp" class="finance-tabs"><button v-for="tab in tabs" :key="tab.key" :class="{ selected: active === tab.key }" @click="active = tab.key">{{ tab.label }}</button></nav>
+<BusinessWorkbench v-if="!inFollowUp" module="payment" :tab="active" :data="{ orders, transactions, channels, risks, reconDetails }" />
 
 
     <article v-if="active === 'orders'" class="quick-query-panel"><label>查询支付订单<input v-model="orderQuery" placeholder="订单号、收款方、用途、渠道、金额或状态"/></label><span>匹配 {{ filteredOrders.length }} 条</span><div v-if="orderQuery" class="query-results"><i v-for="item in filteredOrders.slice(0,8)" :key="item.id">{{ item.orderNo }} · {{ item.payeeName }} · {{ currency(item.amount) }} · {{ orderStatus(item.status) }}</i></div></article>
-    <article v-if="active === 'risk'" class="quick-query-panel"><label>查询支付风险<input v-model="riskQuery" placeholder="订单号、规则、原因或状态"/></label><span>匹配 {{ filteredRisks.length }} 条</span><button class="outline" @click="showRiskGuide=true">ⓘ 了解支付风险检测标准</button><div v-if="riskQuery" class="query-results"><i v-for="item in filteredRisks.slice(0,8)" :key="item.id">{{ item.orderNo }} · {{ item.reasonText }} <button class="text-button" @click="goToOrder(item)">定位订单</button></i></div></article>
+    <article v-if="active === 'risk' && !followingRisks" class="quick-query-panel"><label>查询支付风险<input v-model="riskQuery" placeholder="订单号、规则、原因或状态"/></label><span>匹配 {{ filteredRisks.length }} 条</span><button class="outline" @click="showRiskGuide=true">ⓘ 了解支付风险检测标准</button><div v-if="riskQuery" class="query-results"><i v-for="item in filteredRisks.slice(0,8)" :key="item.id">{{ item.orderNo }} · {{ item.reasonText }} <button class="text-button" @click="goToOrder(item)">定位订单</button></i></div></article>
     <template v-if="active === 'overview'">
       <article class="payment-hero"><div><span>支付运营状态</span><strong>{{ Number(overview.riskCount || 0) ? '存在待处理风险' : '运行平稳' }}</strong><p>支付成功率 {{ percent(overview.successRate) }}，待支付金额 {{ currency(overview.pendingAmount) }}。</p></div><div class="hero-actions"><button v-if="isAdmin" @click="scanRisks">执行风险扫描</button><button class="light" @click="active = 'reconciliation'">发起自动对账</button></div></article>
       <article v-if="Number(overview.riskCount || 0)" class="payment-alert"><b>⚠ 支付风险预警</b><span>当前有 {{ overview.riskCount }} 条开放风险事件，其中可能包含黑名单命中、重复付款或大额付款。请管理员立即进入“支付风控”处理。</span><button @click="active='risk'">查看预警</button></article>
@@ -115,6 +245,29 @@ onMounted(async () => { applyRouteQuery(); await loadAll(); applyPayableQuery() 
       <article class="panel route-explain"><h2>路由决策说明</h2><ol><li>过滤停用、超过单笔限额或不支持币种的渠道。</li><li>按企业路由规则和渠道优先级选择候选渠道。</li><li>比较手续费、成功率和响应时间，选择最适合的模拟渠道。</li><li>大额支付在支付成功后进入风控规则扫描与人工复核。</li></ol></article>
     </template>
 
+    <FollowUpList
+      v-else-if="followingDifferences"
+      v-model:search="differenceSearch" v-model:page="differencePage"
+      title="待处理对账差异" search-label="搜索对账差异" placeholder="订单号、批次号或差异原因"
+      empty="暂无待处理的对账差异。" :loading="loading || pendingDifferenceLoading"
+      :error="error || pendingDifferenceError" v-model:page-size="differencePageSize" :total="differenceTotal" :total-pages="differencePages"
+      @refresh="loadAll"
+    >
+      <table class="follow-up-grid">
+        <colgroup><col style="width:24%"><col style="width:13%"><col><col style="width:14%"><col style="width:14%"><col class="follow-up-action-col"></colgroup>
+        <thead><tr><th>订单号</th><th>差异类型</th><th>判定依据</th><th class="follow-up-number">平台金额</th><th class="follow-up-number">渠道金额</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr v-for="item in shownDifferences" :key="item.id">
+            <td :title="item.orderNo || item.channelOrderNo">{{ item.orderNo || item.channelOrderNo || '—' }}</td>
+            <td>{{ differenceType(item.differenceType) }}</td>
+            <td :title="item.differenceReason">{{ item.differenceReason }}</td>
+            <td class="follow-up-number">{{ amountOrDash(item.platformAmount) }}</td>
+            <td class="follow-up-number">{{ amountOrDash(item.channelAmount) }}</td>
+            <td><button class="secondary follow-up-detail-button" @click="openDifferenceDetail(item)">查看详情</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </FollowUpList>
     <template v-else-if="active === 'reconciliation'">
       <div class="section-heading"><div><h2>自动对账与差异处理</h2><p>管理员确认入账时系统立即创建增量对账批次；页面刷新后自动显示最新结果，无需人工发起对账。</p></div><span class="role-tag">实时增量对账已启用</span></div>
       <p v-if="reconResult" class="scan-result">对账批次 {{ reconResult.batchNo }} 已完成：匹配 {{ reconResult.matchedCount }} 笔，发现差异 {{ reconResult.differenceCount }} 笔。</p>
@@ -123,12 +276,52 @@ onMounted(async () => { applyRouteQuery(); await loadAll(); applyPayableQuery() 
     </template>
 
 
+    <FollowUpList
+      v-else-if="followingRisks"
+      v-model:search="riskQuery" v-model:page="riskPage"
+      title="未关闭支付风险" search-label="查询支付风险" placeholder="订单号、规则或风险原因"
+      empty="暂无未关闭的支付风险。" :loading="loading" :error="error"
+      v-model:page-size="riskPageSize" :total="riskTotal" :total-pages="riskPages" @refresh="loadAll"
+    >
+      <table class="follow-up-grid">
+        <colgroup><col style="width:24%"><col style="width:12%"><col style="width:9%"><col style="width:10%"><col><col class="follow-up-action-col"></colgroup>
+        <thead><tr><th>关联订单</th><th>规则</th><th class="follow-up-number">得分</th><th>等级</th><th>风险原因</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr v-for="item in shownRisks" :key="item.id">
+            <td :title="item.orderNo">{{ item.orderNo }}</td>
+            <td>{{ riskRule(item.ruleCode) }}</td>
+            <td class="follow-up-number">{{ item.riskScore }}</td>
+            <td><span :class="['badge', item.riskLevel === 'HIGH' ? 'danger' : item.riskLevel === 'MEDIUM' ? 'warning' : 'active']">{{ riskLevel(item.riskLevel) }}</span></td>
+            <td :title="item.reasonText">{{ item.reasonText }}</td>
+            <td><button class="secondary follow-up-detail-button" @click="openRiskDetail(item)">查看详情</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </FollowUpList>
     <template v-else-if="active === 'risk'">
       <div class="section-heading"><div><h2>支付风险控制</h2><p>面向大额支付、风险等级和人工处置建立可审计的风控闭环。</p></div><button v-if="isAdmin" @click="scanRisks">执行风险扫描</button></div>
       <div class="risk-rule-grid"><article><strong>大额支付</strong><span>单笔金额达到 200,000 元，进入人工复核。</span></article><article><strong>高频支付</strong><span>同一收款方 24 小时内出现三笔及以上申请。</span></article><article><strong>夜间支付</strong><span>凌晨 0 点至 5 点创建的订单触发夜间预警。</span></article><article><strong>异常渠道</strong><span>渠道成功率低于阈值或渠道风险等级异常。</span></article><article><strong>重复付款</strong><span>同收款方、同金额、同用途的相似订单重复出现。</span></article><article><strong>黑名单</strong><span>收款方命中企业黑名单，必须由人工放行或拒绝。</span></article></div>
       <p v-if="riskScan" class="scan-result">{{ riskScan.message }}。</p>
-      <article class="panel"><h2>支付风险事件</h2><table><thead><tr><th>关联订单</th><th>规则</th><th>风险得分</th><th>风险等级</th><th>原因</th><th>状态</th><th>处置</th></tr></thead><tbody><tr v-for="(item, riskIndex) in filteredRisks" :key="item.id" v-locate-record="riskIndex === 0 && item.orderNo === pageRoute.query.riskOrderNo"><td>{{ item.orderNo }} <button class="text-button" @click="goToOrder(item)">定位</button></td><td>{{ ({LARGE_PAYMENT:'大额支付',HIGH_FREQUENCY:'高频支付',NIGHT_PAYMENT:'夜间支付',ABNORMAL_CHANNEL:'异常渠道',DUPLICATE_PAYMENT:'重复付款',BLACKLIST:'黑名单命中'})[item.ruleCode] || item.ruleCode }}</td><td>{{ item.riskScore }}</td><td><span :class="['badge', item.riskLevel === 'HIGH' ? 'danger' : item.riskLevel === 'MEDIUM' ? 'warning' : 'active']">{{ riskLevel(item.riskLevel) }}</span></td><td>{{ item.reasonText }}</td><td>{{ item.status === 'OPEN' ? '待处理' : '已处理' }}</td><td class="action-cell"><template v-if="isAdmin && item.status === 'OPEN'"><button class="text-button" @click="handleRisk(item.id, 'release')">放行</button><button class="text-button" @click="handleRisk(item.id, 'freeze')">冻结</button><button class="danger-link" @click="handleRisk(item.id, 'reject')">拒绝</button></template><span v-else>{{ item.disposition || '—' }}</span></td></tr></tbody></table></article>
+      <article class="panel"><h2>支付风险事件</h2><table><thead><tr><th>关联订单</th><th>规则</th><th>风险得分</th><th>风险等级</th><th>原因</th><th>状态</th><th>处置</th></tr></thead><tbody><tr v-for="(item, riskIndex) in filteredRisks" :key="item.id" v-locate-record="riskIndex === 0 && item.orderNo === pageRoute.query.riskOrderNo"><td>{{ item.orderNo }} <button class="text-button" @click="goToOrder(item)">定位</button></td><td>{{ ({LARGE_PAYMENT:'大额支付',HIGH_FREQUENCY:'高频支付',NIGHT_PAYMENT:'夜间支付',ABNORMAL_CHANNEL:'异常渠道',DUPLICATE_PAYMENT:'重复付款',BLACKLIST:'黑名单命中'})[item.ruleCode] || item.ruleCode }}</td><td>{{ item.riskScore }}</td><td><span :class="['badge', item.riskLevel === 'HIGH' ? 'danger' : item.riskLevel === 'MEDIUM' ? 'warning' : 'active']">{{ riskLevel(item.riskLevel) }}</span></td><td>{{ item.reasonText }}</td><td>{{ isPendingRisk(item) ? '待处理' : '已处理' }}</td><td class="action-cell"><template v-if="isAdmin && isPendingRisk(item)"><button class="text-button" @click="handleRisk(item.id, 'release')">放行</button><button class="text-button" @click="handleRisk(item.id, 'freeze')">冻结</button><button class="danger-link" @click="handleRisk(item.id, 'reject')">拒绝</button></template><span v-else>{{ item.disposition || '—' }}</span></td></tr></tbody></table></article>
     </template>
+    <FollowUpDetail :open="!!chosenRisk" title="支付风险详情" :sections="riskSections" :busy="detailBusy" @close="chosenRisk = null">
+      <p v-if="detailError" class="form-error" role="alert">{{ detailError }}</p>
+      <template v-if="isAdmin && chosenRisk" #actions>
+        <button class="secondary follow-up-danger" :disabled="detailBusy" @click="submitRisk('reject')">拒绝</button>
+        <button class="secondary" :disabled="detailBusy" @click="submitRisk('freeze')">冻结</button>
+        <button class="primary" :disabled="detailBusy" @click="submitRisk('release')">放行</button>
+      </template>
+    </FollowUpDetail>
+    <FollowUpDetail :open="!!chosenDifference" title="对账差异详情" :sections="differenceSections" :busy="detailBusy" @close="chosenDifference = null">
+      <div v-if="isAdmin && differenceOrder" class="follow-up-resolution">
+        <label>核验依据编号<input v-model.trim="differenceEvidence" maxlength="100" :disabled="detailBusy" /></label>
+        <label>处理说明<textarea v-model.trim="differenceComment" maxlength="350" rows="2" :disabled="detailBusy" /></label>
+      </div>
+      <p v-if="detailError" class="form-error" role="alert">{{ detailError }}</p>
+      <template v-if="isAdmin && differenceOrder" #actions>
+        <button class="primary" :disabled="detailBusy || !differenceEvidence || !differenceComment" @click="submitDifference">记录人工核验</button>
+      </template>
+    </FollowUpDetail>
     <DetailDialog :open="reconDetailOpen" title="逐笔对账明细" :subtitle="selectedBatch" @close="reconDetailOpen=false"><div class="panel-title"><div><h2>逐笔对账明细</h2><p>展示平台交易、渠道账单交易号、账单导入批次、金额、交易时间及每条差异的判定依据。</p></div><select v-model="selectedBatch" @change="showReconDetails(selectedBatch)"><option value="">选择对账批次</option><option v-for="batch in reconciliation" :key="batch.batchNo" :value="batch.batchNo">{{ batch.batchNo }} · {{ batch.channelName }}</option></select></div><p v-if="reconDetailLoading" role="status">正在读取逐笔对账明细…</p><p v-else-if="reconDetailError" role="alert" class="form-error">{{reconDetailError}}</p><p v-else-if="selectedBatch && !reconDetails.length">本批次暂无逐笔记录。</p><table v-else-if="selectedBatch"><thead><tr><th>判定结果 / 原因</th><th>平台订单 / 交易号</th><th>渠道账单交易</th><th>账单来源</th><th>平台时间</th><th>渠道时间 / 分钟差</th><th>平台金额</th><th>渠道金额</th><th>状态</th></tr></thead><tbody><tr v-for="item in reconDetails" :key="item.id"><td><b>{{ ({MATCHED:'已匹配',PLATFORM_ONLY:'平台未达',CHANNEL_ONLY:'渠道未达',AMOUNT_MISMATCH:'金额不一致',TIME_MISMATCH:'时间不一致'})[item.differenceType] || item.differenceType }}</b><small>{{ item.differenceReason }}</small></td><td>{{ item.orderNo || '—' }}<small>{{ item.transactionNo || '无平台交易' }}</small></td><td>{{ item.channelOrderNo || '—' }}<small>{{ item.channelTransactionNo || '无渠道交易号' }}</small></td><td>{{ item.channelName || '—' }}<small>{{ item.importBatchNo || '无渠道账单记录' }}</small></td><td>{{ item.platformCallbackAt || item.platformRequestAt || '—' }}</td><td>{{ item.channelTransactionTime || '—' }}<small v-if="item.minuteDifference !== null">相差 {{ Math.abs(item.minuteDifference) }} 分钟</small></td><td>{{ currency(item.platformAmount) }}</td><td>{{ currency(item.channelAmount) }}</td><td>{{ item.status==='OPEN'?'待处理':'已解决' }}</td></tr></tbody></table><p v-else class="table-note">选择批次或点击“查看逐笔明细”，即可追溯每笔交易与渠道账单。</p></DetailDialog>
     <div v-if="showRiskGuide" class="checkout-mask" @click.self="showRiskGuide=false"><article class="checkout-dialog financing-guide"><button class="checkout-close" @click="showRiskGuide=false">×</button><h2>支付风险检测标准</h2><p><b>大额支付（高）：</b>单笔订单金额≥200,000 元，创建时立即预警；用于强制管理员复核付款必要性与审批依据。</p><p><b>高频支付（高）：</b>同一收款方在滚动 24 小时内出现≥3 笔订单；扫描会取该组最新订单，排查拆单或集中付款。</p><p><b>夜间支付（中）：</b>订单创建时间落在 00:00–05:59；用于识别非通常业务时段操作，要求核验操作人和用途。</p><p><b>重复付款（高）：</b>收款方、金额、用途三项相同且订单未关闭时触发；系统保留所有关联订单，避免同款重复支付。</p><p><b>黑名单（高）：</b>收款方命中当前企业启用的黑名单即禁止自动放行；需管理员冻结或拒绝并记录处置。</p><p><b>异常渠道（中）：</b>所选渠道成功率低于 97% 或风险等级不是低风险；用于提示改选更稳定渠道。</p><p><b>自动对账：</b>按平台账户、渠道账户、渠道交易号、金额和分钟级交易时间比对；时间差≤5 分钟且金额相同为已匹配，超窗、金额不一致、平台未达和渠道未达均生成可展开明细。</p><button class="primary" @click="showRiskGuide=false">我知道了</button></article></div>
     <div v-if="checkout" class="checkout-mask">

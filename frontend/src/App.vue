@@ -14,9 +14,9 @@ const menuItems = [
   { path: '/payment', name: '支付风控', icon: '¥', code: 'payment:view' }, { path: '/ai', name: 'AI 能力中心', icon: '✦', code: 'ai:view' }
 ]
 const visibleMenuItems = computed(() => menuItems.filter(item => item.code === 'dashboard:view' || session.menus.some(menu => menu.code === item.code)))
-watch(() => [activity.pending, activity.message, activity.error], ([pending, message, error], _, onCleanup) => {
-  if (pending || !message) return
-  const timer = setTimeout(() => { activity.message = '' }, error ? 7500 : 3500)
+watch(() => [activity.message, activity.error], ([message, error], _, onCleanup) => {
+  if (!message) return
+  const timer = setTimeout(() => { activity.message = '' }, error ? 5000 : 3000)
   onCleanup(() => clearTimeout(timer))
 })
 async function logout() { clearSession(); await router.push('/login') }
@@ -26,6 +26,6 @@ async function logout() { clearSession(); await router.push('/login') }
   <RouterView v-if="isLogin" />
   <div v-else class="layout" :class="{ collapsed }">
     <aside><div class="brand"><b>智</b><span>智融财脑</span></div><nav><RouterLink v-for="item in visibleMenuItems" :key="item.path" :to="item.path" :aria-label="item.name" :class="{ active: route.path === item.path }"><i aria-hidden="true">{{ item.icon }}</i><span>{{ item.name }}</span></RouterLink></nav><button class="collapse" @click="collapsed = !collapsed">{{ collapsed ? '›' : '‹ 收起菜单' }}</button></aside>
-    <main><header><span>企业：{{ session.user?.enterpriseName }}</span><span>{{ session.user?.realName }}（{{ session.user?.roles?.join('、') }}）</span><button class="link-button" @click="logout">退出登录</button></header><ProcessReturnBar /><RouterView /><div v-if="!activity.pending && activity.message" class="interaction-toast" :class="{failed:activity.error}" role="status" aria-live="polite">{{activity.message}}</div></main>
+    <main><header><span>企业：{{ session.user?.enterpriseName }}</span><span>{{ session.user?.realName }}（{{ session.user?.roles?.join('、') }}）</span><button class="link-button" @click="logout">退出登录</button></header><ProcessReturnBar /><RouterView /><div v-if="activity.message" class="interaction-toast" :class="{failed:activity.error}" role="status" aria-live="polite">{{activity.message}}</div></main>
   </div>
 </template>

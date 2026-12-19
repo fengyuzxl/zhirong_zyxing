@@ -4,6 +4,7 @@ const saved = JSON.parse(localStorage.getItem('zhirong-session') || 'null')
 export const session = reactive(saved || { token: '', user: null, menus: [] })
 
 export function saveSession(payload) {
+  activity.message = ''
   session.token = payload.token
   session.user = payload.user
   session.menus = payload.menus || []
@@ -11,6 +12,7 @@ export function saveSession(payload) {
 }
 
 export function clearSession() {
+  activity.message = ''
   session.token = ''
   session.user = null
   session.menus = []
