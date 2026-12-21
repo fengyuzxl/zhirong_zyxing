@@ -5,6 +5,16 @@ import { downloadCsv, money, origins } from './workbench'
 const props = defineProps({ title: String, rows: { type: Array, default: () => [] }, columns: { type: Array, default: () => [] }, amountKey: String, dateKey: String, provenance: Boolean, note: String })
 const emit = defineEmits(['select'])
 const query = ref(''), status = ref(''), origin = ref(''), start = ref(''), end = ref(''), min = ref(''), max = ref(''), sort = ref(''), descending = ref(false), page = ref(1), size = ref(10), selected = ref(null), message = ref(''), facet = ref(''), facetValue = ref(''), group = ref('')
+const decimal = new Intl.NumberFormat('zh-CN', {minimumFractionDigits:2, maximumFractionDigits:8})
+function displayValue(row, key) {
+  const value = row[key]
+  if (key === 'sourceOrigin') return origins[value] || '未标注'
+  if (value == null || value === '') return '—'
+  if (key === 'direction') return value === 'IN' ? '收入' : value === 'OUT' ? '支出' : value
+  if (key === props.amountKey && Number.isFinite(Number(value))) return decimal.format(value)
+  if (key.endsWith('At') && typeof value === 'string') return value.replace(/^(\d{4}-\d{2}-\d{2})T/, '$1 ')
+  return value
+}
 const facets = computed(() => props.columns.filter(c => ['direction','riskLevel','differenceType','businessType','channelName','accountName','institutionName','callbackVerified'].includes(c.key)))
 const facetOptions = computed(() => [...new Set(props.rows.map(x=>String(x[facet.value]??'')).filter(Boolean))])
 const statuses = computed(() => [...new Set(props.rows.map(x => x.status).filter(Boolean))])
@@ -12,7 +22,7 @@ const invalid = computed(() => start.value && end.value && start.value > end.val
 const filtered = computed(() => {
   if (invalid.value) return []
   const q = query.value.trim().toLowerCase()
-  return props.rows.filter(x => (!facetValue.value || String(x[facet.value]??'')===facetValue.value) && (!q || Object.values(x).some(v => String(v ?? '').toLowerCase().includes(q))) && (!status.value || x.status === status.value) && (!origin.value || x.sourceOrigin === origin.value) && (!start.value || String(x[props.dateKey] || '').slice(0, 10) >= start.value) && (!end.value || (x[props.dateKey] && String(x[props.dateKey]).slice(0, 10) <= end.value)) && (min.value === '' || Number(x[props.amountKey]) >= +min.value) && (max.value === '' || Number(x[props.amountKey]) <= +max.value)).slice().sort((a,b) => {
+  return props.rows.filter(x => (!facetValue.value || String(x[facet.value]??'')===facetValue.value) && (!q || Object.values(x).some(v => String(v ?? '').toLowerCase().includes(q)) || props.columns.some(c => String(displayValue(x,c.key)).toLowerCase().includes(q))) && (!status.value || x.status === status.value) && (!origin.value || x.sourceOrigin === origin.value) && (!start.value || String(x[props.dateKey] || '').slice(0, 10) >= start.value) && (!end.value || (x[props.dateKey] && String(x[props.dateKey]).slice(0, 10) <= end.value)) && (min.value === '' || Number(x[props.amountKey]) >= +min.value) && (max.value === '' || Number(x[props.amountKey]) <= +max.value)).slice().sort((a,b) => {
     if (!sort.value) return 0
     const av = a[sort.value], bv = b[sort.value]
     const d = sort.value === props.amountKey ? Number(av || 0) - Number(bv || 0) : String(av ?? '').localeCompare(String(bv ?? ''), 'zh-CN', { numeric: true })
@@ -49,8 +59,8 @@ function detail(row) { selected.value=row;emit('select',row);message.value='已�
     <p v-if="invalid" role="alert" class="form-error">{{invalid}}</p>
     <p class="interaction-feedback" role="status" aria-live="polite">匹配 {{filtered.length}} / {{rows.length}} 条<template v-if="amountKey"> · 金额合计 {{money(sum)}}</template>。{{message}}</p>
     <div class="interaction-chips" v-if="group"><span v-for="g in groups" :key="g.name">{{g.name}} · {{g.count}} 条<template v-if="amountKey"> · {{money(g.amount)}}</template></span></div>
-    <div class="interaction-table"><table><thead><tr><th v-for="c in columns" :key="c.key">{{c.label}}</th><th>核验</th></tr></thead><tbody><tr v-for="(r,i) in visible" :key="r.id || i"><td v-for="c in columns" :key="c.key">{{c.key==='sourceOrigin'?(origins[r[c.key]] || '未标注'):r[c.key] ?? '—'}}</td><td><button type="button" class="text-button" @click="detail(r)">详情</button></td></tr><tr v-if="!visible.length"><td :colspan="columns.length+1">没有符合条件的记录，请调整筛选。</td></tr></tbody></table></div>
+    <div class="interaction-table"><table><thead><tr><th v-for="c in columns" :key="c.key">{{c.label}}</th><th>核验</th></tr></thead><tbody><tr v-for="(r,i) in visible" :key="r.id || i"><td v-for="c in columns" :key="c.key">{{displayValue(r,c.key)}}</td><td><button type="button" class="text-button" @click="detail(r)">详情</button></td></tr><tr v-if="!visible.length"><td :colspan="columns.length+1">没有符合条件的记录，请调整筛选。</td></tr></tbody></table></div>
     <div class="interaction-pagination"><button class="secondary" :disabled="page<=1" @click="page--">上一页</button><span>第 {{page}} / {{pages}} 页</span><button class="secondary" :disabled="page>=pages" @click="page++">下一页</button><label>每页<select v-model="size"><option :value="10">10 条</option><option :value="25">25 条</option><option :value="50">50 条</option></select></label></div>
-    <DetailDialog v-if="selected" :open="true" :title="title+' · 记录核验详情'" @close="selected=null"><dl><template v-for="c in columns" :key="c.key"><dt>{{c.label}}</dt><dd>{{c.key==='sourceOrigin'?(origins[selected[c.key]] || '未标注'):selected[c.key] ?? '—'}}</dd></template></dl><p v-if="selected.sourceReference"><b>来源依据：</b>{{selected.sourceReference}}</p><p>来源标识只描述采集方式；流程确认、导入和手工录入均不等于已验证为企业真实经营数据。</p></DetailDialog>
+    <DetailDialog v-if="selected" :open="true" :title="title+' · 记录核验详情'" @close="selected=null"><dl><template v-for="c in columns" :key="c.key"><dt>{{c.label}}</dt><dd>{{displayValue(selected,c.key)}}</dd></template></dl><p v-if="selected.sourceReference"><b>来源依据：</b>{{selected.sourceReference}}</p><p>来源标识只描述采集方式；流程确认、导入和手工录入均不等于已验证为企业真实经营数据。</p></DetailDialog>
   </article>
 </template>

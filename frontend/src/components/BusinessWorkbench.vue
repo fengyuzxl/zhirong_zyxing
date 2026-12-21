@@ -6,7 +6,7 @@ import { ageDays, downloadCsv, loanSchedule, money, origins } from './workbench'
 import { api } from '../session'
 const props = defineProps({ module: String, tab: String, data: { type: Object, default: () => ({}) } })
 const emit = defineEmits(['reuse-need'])
-const expanded = ref(true), notice = ref(''), selectedProducts = ref([]), selectedApplication = ref(''), progress = ref([]), progressLoading = ref(false)
+const expanded = ref(false), notice = ref(''), selectedProducts = ref([]), selectedApplication = ref(''), progress = ref([]), progressLoading = ref(false)
 const scenario = ref({ income: 0, expense: 0, opening: 0 }), simulation = ref(null)
 const loan = ref({ principal: 100000, rate: 6, months: 12, method: 'equal' }), schedule = ref([])
 const compareAmount = ref(100000), compareMonths = ref(12), comparison = ref([])
@@ -80,8 +80,8 @@ function toleranceTrial(){const v=+tolerance.value;if(!Number.isFinite(v)||v<0){
 function equityTrial(){const e=(props.data.equityEvents||[]).find(x=>String(x.id)===String(investment.value.event));const amount=+investment.value.amount;if(!e||!(amount>0)||!(+e.targetAmount>0)){notice.value='请选择项目并输入正数投资额';return}const remaining=Math.max(0,+e.targetAmount-Number(e.raisedAmount||0));investmentResult.value={name:e.eventName,share:Number(e.equityPercent||0)*amount/+e.targetAmount,remaining,eligible:e.status==='OPEN'&&amount>=Number(e.minInvestment||0)&&amount<=remaining};notice.value='按项目本轮出让股权比例测算，未提交投资或扣减虚拟资金；实际持股以协议为准'}
 </script>
 <template>
-<section class="business-workbench" v-if="schema">
-  <div class="panel-title"><div><p class="eyebrow">业务操作工作台</p><h2>核验、分析与工作清单</h2></div><button class="secondary" @click="expanded=!expanded">{{expanded?'收起工作台':'展开工作台'}}</button></div>
+<section aria-label="业务操作工作台" class="business-workbench" v-if="schema">
+  <div class="panel-title"><div><h2>核验、分析与工作清单</h2></div><button class="secondary" :aria-expanded="expanded" @click="expanded=!expanded">{{expanded?'收起工作台':'展开工作台'}}</button></div>
   <template v-if="expanded">
     <p class="table-note">以下分析基于当前账号可访问的已加载数据。演示环境中的流程记录、渠道配置和虚拟融资资金不能视为真实交易凭证。</p>
     <RecordExplorer :title="schema[0]" :rows="rows" :columns="columns(schema[2])" :amount-key="schema[3]" :date-key="schema[4]" :provenance="module==='finance' && ['data','overview'].includes(tab)" :note="module==='finance' && ['data','overview'].includes(tab)?'收支接口最多返回最近 100 条；本工作台的统计和导出均限于这些记录。':undefined" />

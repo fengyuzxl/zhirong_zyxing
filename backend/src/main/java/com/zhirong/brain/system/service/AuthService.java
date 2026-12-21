@@ -111,7 +111,20 @@ public class AuthService {
     }
 
     private boolean matchesPassword(String passwordHash, String rawPassword) {
-        return passwordHash != null && passwordHash.equals("{noop}" + rawPassword);
+        if (passwordHash == null || !passwordHash.startsWith("{pbkdf2-sha256}")) {
+            return passwordHash != null && passwordHash.equals("{noop}" + rawPassword);
+        }
+        String[] parts = passwordHash.substring("{pbkdf2-sha256}".length()).split(":");
+        var decoder = java.util.Base64.getDecoder();
+        var spec = new javax.crypto.spec.PBEKeySpec(rawPassword.toCharArray(), decoder.decode(parts[0]), 600000, 256);
+        try {
+            byte[] key = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+            return java.security.MessageDigest.isEqual(key, decoder.decode(parts[1]));
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        } finally {
+            spec.clearPassword();
+        }
     }
 
     private long asLong(Object value) { return ((Number) value).longValue(); }

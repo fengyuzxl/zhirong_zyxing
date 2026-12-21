@@ -1,0 +1,430 @@
+:root {
+  --ink:#1d1d21; --muted:#60606b; --blue:#06c; --canvas:#f5f5f7;
+  --hair:#e7e7ec; --card:0 1px 3px #14143208,0 4px 14px #14143204;
+  --ui-ink:var(--ink); --ui-line:var(--hair); --ui-muted:var(--muted);
+  --ui-primary:var(--blue); --ui-canvas:var(--canvas); --ui-shadow:var(--card);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--canvas); accent-color:#007aff;
+}
+body {background:var(--canvas);color:var(--ink)}
+button,input,textarea,select {font-family:inherit}
+#app .layout {grid-template-columns:218px minmax(0,1fr)}
+#app .layout.collapsed {grid-template-columns:76px minmax(0,1fr)}
+#app .rail {padding:0 12px 18px;display:flex;flex-direction:column;background:#ededf1;color:var(--ink);box-shadow:none;border-right:1px solid #dddde3;height:100dvh;z-index:8}
+.identity {display:flex;align-items:center;gap:11px;padding:24px 10px 30px;color:inherit;font-weight:700;text-decoration:none;font-size:20px;white-space:nowrap}
+.identity img {width:36px;border-radius:10px;box-shadow:0 3px 9px #005ee829}
+#app .rail nav {display:grid;padding:0;gap:6px}
+#app .rail nav a {display:flex;align-items:center;gap:12px;margin:0;padding:9px 12px;color:#323237;background:none;font-size:15px;font-weight:500;border:0;box-shadow:none;border-radius:12px;min-height:46px;transition:background .15s}
+#app .rail nav a::before,#app .rail nav a::after {display:none}
+#app .rail nav a:hover,.rail-toggle:hover {background:#00000009}
+#app .rail nav a.active {background:#fff;color:#0066ce;font-weight:650;box-shadow:0 1px 4px #1717300d}
+#app .rail nav i {display:grid;place-items:center;width:28px;height:28px;background:linear-gradient(#ffffff29,transparent),var(--tint);border-radius:8px;color:white;box-shadow:inset 0 0 0 1px #00000006}
+.rail-toggle {display:flex;gap:12px;align-items:center;margin-top:auto;border:0;background:none;color:var(--muted);padding:12px 16px;border-radius:10px;cursor:pointer;font-size:14px}
+#app .collapsed .identity {padding-inline:0;justify-content:center}
+#app main {min-width:0;background:transparent}
+#app .account-bar {height:60px;min-height:60px;display:flex;align-items:center;justify-content:flex-start;gap:9px;padding:0 clamp(16px,2.3vw,40px);background:#fafafbc9;backdrop-filter:blur(20px);border:0;border-bottom:1px solid var(--hair);box-shadow:none;color:var(--muted);font-size:14px;position:relative;top:auto;z-index:3}
+.account-bar>svg,.avatar {flex:none}
+.company,.account-name {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.company {margin-right:auto}
+.avatar {display:grid;place-items:center;border-radius:50%;background:#e2edff;color:#086cd9;width:30px;height:30px}
+.account-name {color:var(--ink)}
+#app .exit {display:flex;align-items:center;gap:7px;border:0;background:none;color:var(--muted);white-space:nowrap;font-size:13px;padding:8px}
+#app .exit:hover {color:#c32b24;background:#ffeeec}
+#app main button,#app main button:hover {box-shadow:none;transform:none;filter:none}
+#app main button:enabled {cursor:pointer}
+#app main button:enabled:active {transform:scale(.98)}
+#app main :is(a,button,summary):focus-visible,dialog :focus-visible {outline:3px solid #007aff80;outline-offset:1px}
+#app main :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select),dialog :is(input,textarea,select) {
+  border:1px solid #dcdce2;border-radius:10px;background-color:#fafafc;color:var(--ink);max-width:100%;font-family:inherit;
+}
+#app main :is(input,textarea,select):focus,dialog :is(input,textarea,select):focus {border-color:#1483ff;box-shadow:0 0 0 3px #007aff24;background-color:#fff;outline:none}
+#app main :is(input,textarea)::placeholder {color:#80808a}
+#app main .primary,#app .system-button-primary {background:#0673e6;color:white;border:0;border-radius:10px}
+#app main .primary:hover:enabled {background:#0065ce}
+#app main :is(.secondary,.outline,.desk-button,.system-button:not(.system-button-primary),.ledger-page-controls button) {
+  color:var(--blue);background:white;border:1px solid #e3e3e9;border-radius:10px;font-size:14px;font-weight:550;box-shadow:0 1px 2px #00000005;gap:7px
+}
+#app main :is(.secondary,.outline,.desk-button,.system-button:not(.system-button-primary),.ledger-page-controls button):hover:enabled,#app a.desk-button:hover {background:#e8f1ff}
+#app main :is(.text-button,.text-action) {color:var(--blue)}
+#app main button:disabled {cursor:default;opacity:.52}
+#app main>section {max-width:1600px;margin-inline:auto;padding:24px clamp(16px,2.3vw,40px) 36px}
+#app :is(.operations-desk,.system-desk) {
+  --ink:#1d1d21;--label:#62626d;--line:var(--hair);--blue:#06c;--pale:#f5f9ff;--green:#008354;--amber:#a44c00;
+  --system-ink:var(--ink);--system-muted:var(--muted);--system-line:var(--hair);--system-blue:var(--blue)
+}
+#app main h1 {font-size:2rem;line-height:1.25;font-weight:720;letter-spacing:-.035em;color:var(--ink);margin:0}
+#app main :is(h2,h3) {color:var(--ink);letter-spacing:-.015em}
+#app main h2 {font-size:18px;font-weight:650}
+#app :is(.surface-heading,.system-surface-heading) h2 {display:flex;align-items:center;gap:8px}
+.surface-heading svg {color:#007aff}
+#app .desk-queue section:first-child svg {color:#ef821b}
+#app .desk-queue section:last-child h2 svg {color:#675ce1}
+#app :is(.desk-metrics,.system-metrics) {border:0;gap:16px;background:none;overflow:visible;border-radius:0;box-shadow:none}
+#app main :is(.desk-surface,.desk-metric,.system-surface,.system-metrics>div,.panel,.ai-card,.product-card,.metric-card,.payment-kpis>*,.financing-kpis>*,.process-rail,.process-footer,.quick-query-panel,.business-workbench,.interaction-card,.process-catalog article) {
+  min-width:0;background:white;border:1px solid #00000008;border-radius:18px;box-shadow:var(--card);color:var(--ink)
+}
+#app main .desk-metric,#app .system-metrics>div {padding:18px 20px;gap:12px;transition:box-shadow .18s}
+#app main .desk-metric:hover {box-shadow:0 3px 16px #18184812}
+#app main .desk-metric span,#app .system-metrics dt {display:flex;align-items:center;gap:7px;color:var(--accent,#0071e3);font-size:14px;font-weight:600}
+#app .desk-metric span svg:last-child {margin-left:auto;color:#aaaab3}
+#app main .desk-metric:first-of-type {background:linear-gradient(115deg,#007bfa,#355ded);color:white}
+#app main .desk-metric:first-of-type span,#app main .desk-metric:first-of-type svg {color:white}
+#app :is(.desk-metric,.system-metrics>div):nth-child(2){--accent:#00865b}
+#app :is(.desk-metric,.system-metrics>div):nth-child(3){--accent:#6950d5}
+#app :is(.desk-metric,.system-metrics>div):nth-child(4){--accent:#c65d00}
+#app .system-metrics dd {color:var(--ink)}
+#app :is(.desk-metric strong,.system-metrics dd,.metric-card strong) {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:1.625rem;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+#app .desk-actions .action-mark {border-radius:10px;flex-basis:34px;height:34px}
+#app .follow-up-list strong.has-items {border-radius:99px;color:#a44b00;background:#fff0dc}
+#app main :is(.ledger-links,.system-tabs,.finance-tabs,.ai-tabs) {
+  display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:#e9e9ee;border:0;box-shadow:none;border-radius:12px;max-width:100%;min-width:0
+}
+#app main :is(.ledger-links,.system-tabs,.finance-tabs,.ai-tabs) button {
+  flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;border-radius:9px;background:none;border:none;color:#52525b;font-size:14px;font-weight:500;min-height:34px;padding:6px 11px;margin:0;white-space:nowrap
+}
+#app main :is(.ledger-links,.system-tabs,.finance-tabs,.ai-tabs) button:hover {background:#ffffff70}
+#app main :is(.ledger-links,.system-tabs,.finance-tabs,.ai-tabs) button:is(.active,.selected,[aria-pressed=true]) {background:white;color:#16161b;box-shadow:0 1px 4px #0002;font-weight:600}
+#app .ledger-links {background:#f1f1f4}
+#app .ledger-links button {font-size:13px;padding:4px 9px;min-height:29px}
+#app main table,dialog table {border-radius:0;font-variant-numeric:tabular-nums;color:#303038}
+#app main table thead th,dialog table th {background:#f7f7f9;color:#666670;border-color:var(--hair);font-size:13px;font-weight:550}
+#app main table td,dialog table td {border-color:#eeeeF2}
+#app main table tbody tr:hover,dialog table tbody tr:hover {background:#f4f8ff}
+#app .entry-number {color:var(--muted)}
+#app main :is(.badge,.status,.role-tag) {border-radius:99px;font-size:12px}
+@keyframes refresh {to {transform:rotate(360deg)}}
+.spinning {animation:refresh 1s linear infinite}
+/* Business navigation and summaries */
+#app :is(.finance-topbar,.payment-header,.financing-header,.ai-hero,.process-heading) {
+  display:flex;align-items:center;justify-content:space-between;gap:16px;background:none;box-shadow:none;
+  min-height:0;height:auto;padding:0;margin:0 0 20px;border:none;overflow:visible;color:var(--ink)
+}
+#app :is(.finance-topbar,.payment-header,.financing-header,.ai-hero,.overview-banner,.payment-hero,.financing-hero,.metric-card,.payment-kpis article,.financing-kpis article)::before,
+#app :is(.finance-topbar,.payment-header,.financing-header,.ai-hero,.overview-banner,.payment-hero,.financing-hero,.metric-card,.payment-kpis article,.financing-kpis article)::after {display:none}
+#app :is(.finance-topbar,.payment-header,.financing-header,.ai-hero) :is(.eyebrow,.role-tag) {display:none}
+#app :is(.finance-topbar,.payment-header,.financing-header,.ai-hero,.process-heading) p:not(.eyebrow) {color:var(--muted);font-size:14px;line-height:1.6;margin:7px 0 0}
+#app :is(.finance-topbar,.payment-header,.financing-header) button {white-space:nowrap;min-height:38px;padding:8px 15px}
+#app .model-state {background:#eee9ff;color:#5c3bad;border:none;border-radius:14px;padding:12px 16px}
+#app .model-state>* {color:inherit}
+#app .business-workbench {padding:14px 20px;margin:0 0 18px}
+#app .business-workbench>.panel-title {margin:0;align-items:center}
+#app .business-workbench>.panel-title h2 {font-size:16px;margin:0}
+#app .business-workbench>.panel-title button {background:#f0f5ff;border:none;white-space:nowrap}
+#app .finance-page {--theme:#008458;--wash:#e1f6ee}
+#app .payment-page {--theme:#ae5000;--wash:#fff0dd}
+#app .financing-page {--theme:#5843c5;--wash:#edeaff}
+#app :is(.overview-banner,.payment-hero,.financing-hero) {
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  background:linear-gradient(108deg,var(--wash),#fff);color:var(--ink);border-radius:18px;box-shadow:var(--card);border:0;
+  min-height:0;padding:22px 24px;margin:0 0 18px
+}
+#app :is(.overview-banner,.payment-hero,.financing-hero)>div:first-child>span {color:var(--theme);font-size:14px;font-weight:600}
+#app :is(.overview-banner,.payment-hero,.financing-hero) strong {color:var(--ink);font-size:26px;margin:6px 0}
+#app :is(.overview-banner,.payment-hero,.financing-hero) p {font-size:14px;color:#55555f;margin:0}
+#app :is(.overview-banner,.payment-hero,.financing-hero)>div:last-child {display:flex;flex-wrap:wrap;gap:10px}
+#app :is(.overview-banner,.payment-hero,.financing-hero) button {color:white;border:0;background:#0673e6;border-radius:11px;padding:11px 16px;margin:0}
+#app :is(.overview-banner,.payment-hero,.financing-hero) button.light {color:#06c;background:#eaf3ff}
+#app :is(.executive-metrics,.payment-kpis,.financing-kpis) {gap:16px}
+#app :is(.executive-metrics,.payment-kpis,.financing-kpis) article {padding:18px;display:grid;align-content:start;gap:9px}
+#app :is(.executive-metrics,.payment-kpis,.financing-kpis) article>span {color:var(--theme);font-size:14px;font-weight:600}
+#app :is(.executive-metrics,.payment-kpis,.financing-kpis) article>strong {margin:0;font-size:1.375rem;color:var(--ink);letter-spacing:-.035em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#app :is(.executive-metrics,.payment-kpis,.financing-kpis) article small {color:var(--muted);font-size:13px}
+#app .process-rail button.current {background:#e8f2ff;color:var(--blue);border-color:transparent}
+#app .process-rail button.current span {background:#007aff;color:white}
+#app .process-facts,#app .interaction-feedback {background:#f5f5f7;border-radius:12px;color:#45454e}
+#app .process-content .panel {border-radius:18px}
+#app .interaction-toast {border-radius:16px;box-shadow:0 8px 36px #0002;backdrop-filter:blur(16px)}
+body dialog[open] {border:0;border-radius:22px;box-shadow:0 24px 90px #14142933;max-width:calc(100vw - 24px);color:var(--ink)}
+body dialog::backdrop {background:#10102442;backdrop-filter:blur(6px)}
+body dialog[open] :is(header,footer) {background:#f9f9fb;border-color:var(--hair);color:var(--ink)}
+body dialog .detail-close {border-radius:50%;background:#eaeaf0;color:#4c4c56}
+#app .ledger-heading-actions {flex-wrap:nowrap;white-space:nowrap}
+#app .ledger-heading-actions input {min-width:0;width:clamp(160px,17vw,240px)}
+#app .surface-heading a,#app .desk-table td a {text-decoration:none}
+#app .surface-heading a:hover,#app .desk-table td a:hover {text-decoration:underline}
+/* Account access */
+#app main.auth {
+  min-height:100dvh;display:grid;place-items:center;padding:24px 16px;
+  background:radial-gradient(ellipse at 24% 20%,#cce6ff,transparent 50%),radial-gradient(ellipse at 78% 75%,#dcd9ff,transparent 49%),#f5f8ff
+}
+.auth-sheet {width:min(100%,414px);text-align:center;padding:40px;border-radius:30px;background:#ffffffce;backdrop-filter:blur(28px);box-shadow:0 24px 70px #1e42871a,inset 0 0 0 1px #fff}
+.auth-sheet img {filter:drop-shadow(0 6px 12px #006ce326);margin-bottom:14px}
+.auth-sheet>p {margin:8px 0 30px;color:var(--muted);font-size:15px}
+.auth-sheet form {display:grid;gap:18px;text-align:left}
+.auth-sheet label {display:grid;gap:8px;font-size:14px;font-weight:550}
+#app .auth input {width:100%;height:46px;padding:0 14px;font-size:16px;background:white;border-radius:12px;font-weight:400}
+.password-field {position:relative}
+#app .password-field input {padding-right:46px}
+#app .auth button {background:none;border:0;color:var(--blue);padding:12px;font-size:14px}
+#app .password-field button {position:absolute;bottom:0;right:0;height:46px;color:var(--muted)}
+#app .auth .primary {border-radius:13px;color:white;background:#0075ed;font-size:16px;min-height:46px;margin-top:5px}
+.auth-sheet details {border-top:1px solid var(--hair);padding-top:12px;color:var(--muted);font-size:13px;line-height:2}
+.auth-sheet summary {cursor:pointer}
+.auth-sheet .change-mode {margin:8px 0}
+/* Compact sidebar and tab bar */
+@media(min-width:761px) and (max-width:1100px){
+  #app .layout {grid-template-columns:76px minmax(0,1fr)}
+  #app .rail span,#app .rail-toggle {display:none}
+  #app .rail .identity {justify-content:center;padding-inline:0}
+}
+@media(max-width:1100px){
+  #app :is(.executive-metrics,.payment-kpis,.financing-kpis) {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  #app .layout,#app .layout.collapsed {display:block;min-height:100dvh;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  #app .layout .rail {display:block;position:fixed;inset:auto 0 0;width:100%;height:auto;border:0;border-top:1px solid #0001;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:#ffffffed;backdrop-filter:blur(24px);z-index:20;box-shadow:0 -2px 15px #00000006}
+  #app .identity,#app .rail-toggle {display:none}
+  #app .rail nav {display:flex;gap:0;justify-content:space-around;overflow:visible}
+  #app .rail nav a,#app .rail nav a.active {display:flex;flex-direction:column;gap:3px;padding:4px 0;min-height:48px;font-size:11px;background:none;box-shadow:none;flex:1;color:#696975}
+  #app .layout .rail nav a span {display:block;letter-spacing:-.4px}
+  #app .rail nav a i {background:none;color:inherit;box-shadow:none;width:25px;height:25px}
+  #app .rail nav a svg {width:22px;height:22px}
+  #app .rail nav a.active {color:#0071e3}
+  #app .account-bar {height:50px;min-height:50px;gap:6px;font-size:13px}
+  #app .account-bar .exit {font-size:0;gap:0}
+  #app main>section {padding:16px 13px 24px}
+  #app main .desk-heading,#app main .system-desk-heading {gap:8px;margin-bottom:16px}
+  #app .desk-button {padding:7px 9px;font-size:13px}
+  #app main :is(.desk-metrics,.system-metrics,.executive-metrics,.financing-kpis,.payment-kpis) {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #app main :is(.desk-metric,.system-metrics>div,.executive-metrics article,.payment-kpis article,.financing-kpis article) {padding:14px 12px;border-radius:15px;gap:9px}
+  #app main :is(.desk-metric strong,.executive-metrics strong,.payment-kpis strong,.financing-kpis strong) {font-size:clamp(15px,4.6vw,22px)}
+  #app main :is(.finance-topbar,.payment-header,.financing-header,.ai-hero,.overview-banner,.payment-hero,.financing-hero,.process-heading) {flex-direction:column;align-items:flex-start;gap:12px}
+  #app main :is(.finance-tabs,.ai-tabs,.ledger-links,.system-tabs) {flex-wrap:nowrap;width:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:#c2c2c8 transparent}
+  #app main :is(.finance-tabs,.ai-tabs,.ledger-links,.system-tabs) button {min-height:38px}
+  #app main :is(.panel,.ai-card,.business-workbench,.product-card,.process-content>.panel) {padding:16px;max-width:100%;overflow-x:auto}
+  #app main :is(.panel-title,.section-heading,.card-title,.page-actions) {flex-wrap:wrap;gap:10px}
+  #app main :is(.form-grid,.assistant-grid,.governance-grid,.payment-grid,.overview-grid,.product-grid,.financing-form,.payment-form) {grid-template-columns:minmax(0,1fr)}
+  #app .auth-sheet {padding:32px 24px}
+  #app .interaction-toast {bottom:calc(90px + env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after {transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}
+/* Focused tools and disclosure panels */
+#app .layout .process-rail button span {display:grid}
+#app main .corrected-cashflow.compact {padding:0;box-shadow:none;border:0;margin:0}
+#app .provider-config .form-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px}
+#app .provider-config label {display:grid;gap:7px;color:var(--muted);font-size:14px;min-width:0}
+#app .provider-config input {min-width:0;width:100%}
+#app .ai-links {margin-bottom:18px}
+#app .ai-links>div {display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--hair);padding:10px 0}
+#app .ai-links a {flex:none;color:var(--blue);text-decoration:none;font-size:14px}
+#app .ai-links .outline {border:0;background:none;padding:6px 0;color:var(--ink);text-align:left}
+#app .ai-links .outline:hover {color:var(--blue)}
+#app main .ai-command-strip article {border:0;border-radius:16px;box-shadow:var(--card)}
+#app main .ai-command-strip span {color:#7042bf}
+#app main .ai-command-strip strong {color:var(--ink)}
+#app main .master-kind-tabs button {border-radius:16px;border:1px solid transparent;box-shadow:var(--card);color:var(--ink)}
+#app main .master-kind-tabs .selected {background:#e9f3ff;border-color:#87bdff;color:var(--blue)}
+#app .report-quick-strip,#app .finance-workspace-summary {background:#e1f6ee;border:none;box-shadow:none;border-radius:16px;color:#116649}
+#app :is(.report-quick-strip,.finance-workspace-summary) :is(b,span,strong,small) {color:inherit}
+#app .report-quick-stats span {background:#ffffffbd;border:0}
+#app .checkout-mask {backdrop-filter:blur(6px);background:#19193242;z-index:60}
+#app .checkout-dialog {border-radius:22px;box-shadow:0 24px 90px #14142933;max-width:calc(100vw - 24px)}
+#app .checkout-close,#app .help-trigger,.dialog-close {border-radius:50%;color:var(--blue);background:#edf4ff}
+#app .follow-up-heading h2 {font-size:24px}
+#app .follow-up-return {text-decoration:none}
+#app .desk-queue .desk-actions a:hover .action-verb {text-decoration:underline}
+#app .desk-metric strong {overflow-wrap:anywhere}
+#app .desk-table td:first-child a {text-decoration:none}
+#app .desk-table td:first-child a:hover {text-decoration:underline}
+#app .ledger-heading-actions a {font-size:14px;font-weight:500}
+#app main :is(.desk-table,.system-table) tbody td {color:var(--ink)}
+#app main .desk-table td.entry-income {color:#008354}
+#app main :is(.panel,.ai-card) :is(.table-note,.form-hint) {font-size:13px;color:var(--muted);line-height:1.65}
+#app .rail nav a:focus-visible {outline:3px solid #007aff80}
+@media(max-width:760px){
+  html {scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+
+  #app .ai-command-strip {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #app .ai-command-strip article:first-child {grid-column:1/-1}
+  #app main .desk-heading .desk-tools {gap:5px}
+  #app .business-workbench>.panel-title {flex-wrap:nowrap}
+  #app main .business-workbench>.panel-title h2 {font-size:15px}
+  #app .process-rail ol {scrollbar-width:thin}
+  #app .account-bar .account-name {max-width:32%}
+  #app .ledger-heading-actions input {flex:1}
+  #app .process-rail {min-width:0}
+}
+@media(max-width:370px){
+  #app .desk-button svg,#app .desk-metric span svg:last-child {display:none}
+  #app main .desk-metric {padding:12px 9px}
+  #app main .desk-metric strong {font-size:14px}
+  #app .rail nav a,#app .rail nav a.active {font-size:10px}
+}
+.account-name small {margin-left:6px;color:var(--muted)}
+body .business-detail-dialog footer .primary {background:#0673e6;color:white;border-radius:10px;padding:10px 16px;border:0;cursor:pointer}
+#app main .interaction-table :is(td,th) {word-break:normal;min-width:76px}
+#app main .interaction-table td:first-child {min-width:140px}
+#app main .interaction-table .text-button {white-space:nowrap}
+@media(max-width:760px){.account-name small {display:none}}
+/* Keyboard navigation, focus and native modal surfaces */
+:root {--action:#0066cf;--positive:#00734a;--caution:#984702;--secondary-text:#575761;--focus:#0068d8}
+::selection {background:#cbe4ff;color:#132d52}
+:where(input,textarea) {caret-color:var(--action)}
+:where(a) {text-underline-offset:.2em}
+.skip-nav {position:fixed;z-index:100;top:8px;left:8px;padding:12px;background:white;border-radius:10px;transform:translateY(-150%)}
+.skip-nav:focus {transform:none}
+#main-content:focus {outline:0}
+#app :is(button,a,summary):focus-visible,body dialog :focus-visible {outline:2px solid var(--focus);outline-offset:2px}
+#app main :is(.finance-tabs,.ai-tabs,.system-tabs,.ledger-links) button:focus-visible {outline-offset:-2px}
+#app main :is(input,textarea)::placeholder {color:#666671;opacity:1}
+#app main :is(input,textarea,select):focus-visible {outline:2px solid var(--focus);outline-offset:1px}
+#app main :is(button,a):active {transition-duration:70ms}
+#app dialog.checkout-mask {
+  inset:0;margin:0;border:0;max-width:none;max-height:none;width:100%;height:100dvh;padding:14px;
+  color:var(--ink);background:transparent;backdrop-filter:none
+}
+#app dialog.checkout-mask:not([open]) {display:none}
+#app dialog.checkout-mask::backdrop {background:rgb(20 23 36 / 32%);backdrop-filter:blur(6px)}
+body:has(dialog[open]) {overflow:hidden}
+#app dialog.checkout-mask .checkout-dialog {border:0;background:white;max-height:calc(100dvh - 36px);overflow:auto;overscroll-behavior:contain}
+#app .checkout-dialog .checkout-close {width:36px;height:36px;display:grid;place-content:center;line-height:1;padding:0;color:#393942;background:#efeff3}
+#app .checkout-dialog h2 {padding-right:38px;line-height:1.4;overflow-wrap:anywhere}
+#app .checkout-dialog .report-cover {color:var(--ink);background:#f4f6fa;border-radius:14px}
+#app .checkout-dialog .report-cover :is(p,span) {color:var(--secondary-text)}
+@media(prefers-reduced-motion:no-preference){
+  dialog[open] .checkout-dialog,dialog.business-detail-dialog[open] {animation:sheet-in 190ms cubic-bezier(.16,1,.3,1)}
+  @keyframes sheet-in {from {opacity:.5;transform:translateY(10px) scale(.99)}}
+}
+/* Labels stay visible as values are entered. */
+#app main :is(.finance-form,.financing-form,.payment-form,.route-trial-form,.export-filter-form) {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));align-items:end;gap:16px 14px
+}
+#app main label.field-caption {display:grid;align-content:end;gap:7px;font-weight:500;font-size:.875rem;color:#41414b;margin:0;min-width:0;line-height:1.45}
+#app main .field-caption :is(input,select) {margin:0;width:100%;min-width:0;height:43px;line-height:1.35;font-size:.9375rem;font-weight:400;padding:8px 11px}
+#app .field-caption:has(:required)>span::after {content:" *";color:#bc3028}
+#app main :is(.finance-form,.financing-form,.payment-form,.route-trial-form,.export-filter-form)>button {min-height:43px;padding:10px 14px}
+#app main :is(.finance-form,.financing-form,.payment-form,.route-trial-form)>button:not(.secondary,.outline,.text-button),
+#app main .primary,#app .system-button-primary,#app main.auth .primary,body .business-detail-dialog footer .primary {background:var(--action);color:white}
+#app main .primary:enabled:hover,#app main.auth .primary:enabled:hover,#app .system-button-primary:enabled:hover {background:#005ab9}
+#app main .quick-query-panel {display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+#app main .quick-query-panel>label {min-width:0;flex:1 1 280px}
+#app main .quick-query-panel>label input {min-height:40px;width:100%}
+#app main .quick-query-panel .query-results {flex-basis:100%}
+#app main .business-workbench .panel {border:0;border-radius:0;border-top:1px solid var(--hair);box-shadow:none;padding:18px 0;margin:16px 0 0}
+#app main .business-workbench .panel-title button[aria-expanded=true] {background:#e4efff}
+#app main .business-workbench .panel-title button:hover {background:#dbeaff}
+#app main .interaction-table :is(td,th) {font-size:.875rem}
+#app main :is(.payment-alert,.ai-foundation-note,.ai-card,.safety-banner,.health-note,.channel-card,.route-recommend,.process-checkout,.process-item) {border-left-width:0;box-shadow:var(--card);border-radius:16px}
+#app main .payment-alert {background:#fff1ed;border:1px solid #f8d5cb}
+#app main .payment-alert button {background:#bc3425;color:#fff}
+#app main .desk-metric:first-of-type {background:linear-gradient(112deg,#0068d6,#3254d5)}
+#app main :is(.desk-metric,.system-metrics>div):nth-child(4) {--accent:var(--caution)}
+#app main :is(.desk-metric,.system-metrics>div):nth-child(2) {--accent:var(--positive)}
+#app .finance-page {--theme:var(--positive)}
+#app .payment-page {--theme:var(--caution)}
+#app main :is(.badge.active,.status.success) {color:#006440;background:#e3f6ed}
+#app main :is(.badge.warning,.badge.disabled) {color:#874302;background:#fff1de}
+#app main .upload-label,#app main .todo-list button {color:var(--action);border-color:#c5dfff;background:#edf5ff}
+#app main :is(.health-note,.health-panel dt,.panel-title small,.panel-title p,.panel small,.source-provenance span,.section-heading p,
+.master-kind-tabs small,.quick-query-panel>span,.todo-list span,.method-cards button span,.method-cards button small,.channel-card p,.channel-card dt,
+.product-card p,.product-card dt,.equity-stats small,.ai-foundation-note small,.ai-command-strip small,.ai-card p,.ai-card small,.setting-row span,
+.prompt-list span,.process-facts span,.desk-state,.table-note) {color:var(--secondary-text)}
+#app main .method-cards button.selected {border:2px solid var(--action);background:#eff6ff}
+#app main .method-cards button.selected small {color:#006260}
+#app main .process-rail button.current span {background:var(--action)}
+#app main .process-rail button:disabled {opacity:1;color:#676771}
+#app main .process-rail button:disabled span {background:#f0f0f3;color:#61616d}
+#app main .process-rail button.current {color:var(--action)}
+#app main .desk-state button {margin-left:8px}
+#app .auth-sheet details button {font-size:14px}
+#app .auth-sheet .form-error {margin:0;color:#b82418;background:#ffefed;padding:10px 12px;border-radius:10px;line-height:1.55}
+#app main .field-caption input:user-invalid {border-color:#bc3028}
+#app .scene-pills button[aria-pressed=true] {background:#edf5ff;color:#0053ae;border:1px solid #74aff4}
+#app .question-card textarea {scroll-margin:20px}
+#app .system-role-select {min-width:112px}
+#app .system-table .system-row-button {white-space:nowrap}
+@media(max-width:760px){
+  #app main :is(input:not([type=checkbox],[type=radio]),textarea,select,.field-caption input,.field-caption select) {font-size:1rem;min-height:44px}
+  #app main :is(.primary,.secondary,.outline,.system-button,.desk-button,.finance-tabs button,.system-tabs button,.ai-tabs button,.ledger-links button,.ledger-page-controls button,.series-picker button,.text-button,.exit) {min-height:44px}
+  #app main .exit {min-width:44px;justify-content:center}
+  #app main :is(.finance-topbar,.financing-header,.payment-header) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+  #app main :is(.finance-topbar,.financing-header,.payment-header)>div:first-child {display:contents}
+  #app main :is(.finance-topbar,.financing-header,.payment-header) p:not(.eyebrow) {grid-row:2;grid-column:1/-1;margin-top:0}
+  #app main :is(.finance-topbar,.financing-header,.payment-header) button.secondary {min-height:44px;padding:9px 12px}
+  #app main :is(.desk-heading,.system-desk-heading) h1 {font-size:1.625rem}
+  #app main :is(.finance-form,.financing-form,.payment-form,.export-filter-form,.route-trial-form) {grid-template-columns:1fr}
+  #app main .business-workbench .panel-title button {padding:8px}
+  #app main :is(.ledger-links,.system-tabs,.finance-tabs,.ai-tabs) {scroll-padding-inline:6px;overscroll-behavior-inline:contain}
+  #app main .process-rail ol {scroll-padding-inline:8px}
+  #app main :is(.process-actions,.page-actions,.card-title,.toolbar) {gap:8px;flex-wrap:wrap}
+  #app .account-bar {padding-inline:12px 6px}
+  #app main .desk-button {padding-inline:8px}
+  #app .checkout-dialog {padding:18px}
+}
+#app main :is(.voucher-footer button:not(.secondary),.voucher-footer button:not(.secondary):hover) {background:var(--action);color:#fff}
+#app main .action-cell .pay-now {background:var(--positive);color:white}
+#app main :is(.finance-page dt,.risk-rule-grid article>span,.assistant-actions>span,.ai-page .toolbar p,.ai-page .metric-card span,.ai-page .metric-card small) {color:var(--secondary-text)}
+#app main .quick-query-panel>label {display:grid;gap:7px;flex:1 1 150px;font-size:.875rem;color:#41414b}
+#app main .quick-query-panel>label:first-child {flex:2 1 270px}
+#app main .quick-query-panel>label :is(input,select) {width:100%;min-width:0;height:42px;margin:0;font-size:.9375rem}
+#app main .quick-query-panel>span {align-self:end;padding-bottom:10px;font-variant-numeric:tabular-nums}
+#app .finance-workspace-summary {background:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+#app .finance-workspace-summary .summary-tile {display:grid;gap:8px;align-content:start;min-width:0;padding:16px;border:none;border-radius:16px;box-shadow:var(--card);background:white;color:var(--ink)}
+#app .summary-tile::after,#app .summary-tile::before {display:none}
+#app .summary-tile small {color:var(--secondary-text);font-size:.8125rem;line-height:1.5}
+#app .summary-tile span {color:var(--positive);font-size:.875rem;font-weight:600}
+#app .summary-tile strong {font-size:1.375rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;letter-spacing:-.025em}
+#app main .method-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:10px}
+#app main .method-cards button {border-radius:13px}
+#app main .method-cards button:disabled {opacity:1;background:#f4f4f6;color:#62626b;border:1px dashed #b3b3bd}
+#app main .method-cards button:disabled::after {content:"不支持当前币种";font-size:.75rem;color:var(--secondary-text)}
+#app .ai-foundation-note {margin:18px 0}
+#app .ai-page .assistant-grid {margin-bottom:18px}
+#app .ai-page .answer-card:focus {outline:2px solid var(--action);outline-offset:2px}
+#app .process-step-heading progress {display:block;width:104px;height:6px;border:0;border-radius:6px;overflow:hidden;accent-color:var(--action)}
+#app .process-step-heading progress::-webkit-progress-bar {background:#dedee5}
+#app .process-step-heading progress::-webkit-progress-value {background:var(--action);border-radius:6px}
+#app main .process-step-heading {flex-wrap:wrap}
+#app main .process-step-heading:focus-visible {outline:2px solid var(--focus);outline-offset:4px}
+@media(max-width:1100px) {
+  #app .finance-workspace-summary {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  #app main .quick-query-panel>label {flex:1 1 100%}
+  #app main .quick-query-panel>label :is(input,select) {font-size:1rem}
+  #app main .quick-query-panel>span {padding-bottom:0}
+  #app .finance-workspace-summary {gap:10px}
+  #app .finance-workspace-summary .summary-tile {padding:12px}
+  #app .summary-tile strong {font-size:1rem}
+  #app main .method-cards {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #app main .method-cards button {padding:12px;white-space:normal;overflow-wrap:anywhere}
+  #app main .process-step-heading progress {width:100%}
+  #app .model-state {width:100%;gap:5px}
+  #app .ai-page .scene-pills {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #app .ai-page .scene-pills button {white-space:normal;padding:10px}
+  #app .ai-page .assistant-actions {gap:10px;flex-wrap:wrap}
+}
+@media(max-width:1230px){
+  #app main :is(.desk-metric strong,.system-metrics dd) {font-size:1.3125rem}
+}
+@media(max-width:760px){
+  #app main h1 {font-size:1.75rem}
+  #app .process-page {position:relative}
+  #app .process-toolbar h1 {padding-right:48px}
+  #app .process-page .floating-process-help {position:absolute;top:12px;right:12px;bottom:auto;z-index:7}
+  #app .process-page .help-trigger {width:44px;height:44px;cursor:pointer;touch-action:manipulation;border:0;background:white}
+  #app .process-page .help-menu {top:calc(100% + 6px);bottom:auto;border:0;border-radius:14px;box-shadow:0 8px 30px #12122f26}
+  #app .process-page .help-menu button {min-height:44px}
+  #app main .desk-metric strong {font-size:1.0625rem}
+}
+@media(max-width:370px){
+  #app main .desk-metric strong {font-size:.875rem}
+  #app main :is(.executive-metrics,.payment-kpis,.financing-kpis,.finance-workspace-summary) {grid-template-columns:1fr}
+}
+.mobile-settings {display:none}
+@media(max-width:760px){
+  #app .rail nav a.header-on-mobile {display:none}
+  #app .rail nav a,#app .rail nav a.active {font-size:.75rem}
+  #app .mobile-settings {display:grid;place-items:center;width:44px;height:44px;flex:none;color:var(--muted);border-radius:12px}
+  #app .mobile-settings.router-link-active {color:var(--action);background:#e3eeff}
+  #app .account-bar {gap:4px}
+  #app .account-bar .exit {padding:0}
+  #app .rail nav a[href="/ai"] span {font-size:0}
+  #app .rail nav a[href="/ai"] span::after {content:"AI 中心";font-size:.75rem}
+}
+@media(max-width:370px){
+  #app .account-bar .avatar {display:none}
+  #app .rail nav a,#app .rail nav a.active {font-size:.6875rem}
+}

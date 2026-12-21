@@ -26,12 +26,21 @@ const metrics = computed(() => [
   { label: '启用普通用户', value: userCount.value },
   { label: '停用账号', value: users.value.filter(user => user.status !== 'ACTIVE').length },
 ])
+const group = ref(0)
+const visiblePasswords = ref([])
+function togglePassword(id){
+  visiblePasswords.value = visiblePasswords.value.includes(id) ? visiblePasswords.value.filter(key=>key!==id) : [...visiblePasswords.value,id]
+}
+watch([active, search, group],()=>{ visiblePasswords.value=[] })
 const filteredUsers = computed(() => {
   const query = search.value.trim().toLowerCase()
-  return users.value.filter(user =>
-    [user.username, user.realName, user.roles, user.status === 'ACTIVE' ? '启用' : '停用']
-      .join(' ').toLowerCase().includes(query),
-  )
+  return users.value.filter(user => {
+    if(group.value===1 && (user.status!=='ACTIVE' || user.roles!=='企业管理员')) return false
+    if(group.value===2 && (user.status!=='ACTIVE' || user.roles!=='普通用户')) return false
+    if(group.value===3 && user.status==='ACTIVE') return false
+    return [user.username, user.realName, user.roles, user.status === 'ACTIVE' ? '启用' : '停用']
+      .join(' ').toLowerCase().includes(query)
+  })
 })
 const recentAudits = computed(() => audits.value.slice(0, 4))
 const activeTitle = computed(() => tabs.find(tab => tab.key === active.value)?.label)
@@ -101,7 +110,7 @@ async function createUser() {
     showCreate.value = false
     form.value = blankForm()
     active.value = 'users'
-    search.value = ''
+    group.value = 0; search.value = ''
     await loadUsers()
   } catch (e) {
     createError.value = e.message
@@ -129,14 +138,14 @@ async function changeRole(user, event) {
   }
 }
 
-watch([active, search], () => tableWrap.value?.scrollTo({ top: 0, left: 0 }), { flush: 'post' })
+watch([active, search, group], () => tableWrap.value?.scrollTo({ top: 0, left: 0 }), { flush: 'post' })
 onMounted(loadUsers)
 </script>
 
 <template>
-  <section class="system-desk">
+  <section class="system-desk module-canvas">
     <div class="system-desk-heading">
-      <h1>系统基础</h1>
+      <h1>系统设置</h1>
       <div class="system-tools">
         <button class="system-button" :disabled="loading || saving" @click="loadUsers">{{ loading ? '加载中…' : '刷新数据' }}</button>
         <button class="system-button system-button-primary" :disabled="loading || saving || !roles.length" @click="openCreate">新增用户</button>
@@ -144,12 +153,12 @@ onMounted(loadUsers)
     </div>
 
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-    <dl class="system-metrics" aria-label="企业账号统计">
-      <div v-for="metric in metrics" :key="metric.label">
-        <dt>{{ metric.label }}</dt>
-        <dd>{{ loading && !users.length ? '—' : metric.value }}</dd>
-      </div>
-    </dl>
+    <nav class="system-tabs" aria-label="系统基础视图">
+          <button v-reveal-active v-for="tab in tabs" :key="tab.key" class="system-button" :aria-pressed="active === tab.key" @click="active = tab.key">
+            {{ tab.label }}
+          </button>
+        </nav>
+
 
     <div class="system-grid">
       <section class="system-surface system-main" aria-labelledby="system-list-title">
@@ -158,12 +167,13 @@ onMounted(loadUsers)
           <input v-if="active === 'users'" v-model="search" class="system-search" type="search"
             aria-label="搜索企业账号" placeholder="搜索用户名、姓名或角色" />
         </div>
-        <nav class="system-tabs" aria-label="系统基础视图">
-          <button v-for="tab in tabs" :key="tab.key" class="system-button" :aria-pressed="active === tab.key" @click="active = tab.key">
-            {{ tab.label }}
-          </button>
-        </nav>
 
+
+        <div v-if="active==='users'" role="group" class="account-filters" aria-label="按角色和状态筛选">
+          <button v-for="(metric,index) in metrics" :key="metric.label" @click="group=index" :aria-pressed="group===index">
+            {{index===0?'全部账号':metric.label}} <b>{{loading && !users.length?'—':metric.value}}</b>
+          </button>
+        </div>
         <div ref="tableWrap" class="system-table-wrap" tabindex="0" :aria-label="activeTitle + '列表'" :aria-busy="loading">
           <table v-if="active === 'users'" class="system-table accounts-table">
             <thead><tr><th>用户名</th><th>姓名</th><th>角色</th><th>状态</th><th>最近登录</th><th>初始密码</th><th>操作</th></tr></thead>
@@ -179,10 +189,10 @@ onMounted(loadUsers)
                 </td>
                 <td><span :class="['system-status', user.status === 'ACTIVE' ? 'is-good' : '']">{{ user.status === 'ACTIVE' ? '启用' : '停用' }}</span></td>
                 <td class="system-nowrap">{{ dateTime(user.lastLoginAt, '从未登录') }}</td>
-                <td><code>{{ user.displayPassword || '—' }}</code></td>
+                <td><code><button v-if="user.displayPassword" :aria-label="(visiblePasswords.includes(user.id)?'隐藏':'查看')+user.username+'的初始密码'" class="password-view" @click="togglePassword(user.id)">{{visiblePasswords.includes(user.id)?user.displayPassword:'••••••'}}</button><span v-else>—</span></code></td>
                 <td><button class="system-button system-row-button" :disabled="saving || loading" @click="toggleStatus(user)">{{ user.status === 'ACTIVE' ? '停用' : '启用' }}</button></td>
               </tr>
-              <tr v-if="!filteredUsers.length"><td colspan="7" class="system-empty">{{ loading ? '正在加载账号…' : search ? '没有符合搜索条件的账号。' : '暂无企业账号。' }}</td></tr>
+              <tr v-if="!filteredUsers.length"><td colspan="7" class="system-empty">{{ loading ? '正在加载账号…' : search || group ? '没有符合筛选条件的账号。' : '暂无企业账号。' }}</td></tr>
             </tbody>
           </table>
 

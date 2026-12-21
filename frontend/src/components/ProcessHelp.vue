@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { CircleHelp } from "lucide-vue-next";
 import ProcessDialog from "./ProcessDialog.vue";
 
 const items = [
@@ -13,11 +14,27 @@ const position = ref(null);
 const style = computed(() => position.value
   ? { left: position.value.x + "px", top: position.value.y + "px", right: "auto", bottom: "auto" }
   : {});
+const host = ref(null)
+const trigger = ref(null)
+function outside(e) {
+  if (!host.value?.contains(e.target)) menu.value = false
+}
+function reset() { position.value = null; drag = null; moved = false }
+onMounted(() => {
+  window.addEventListener('resize',reset)
+  document.addEventListener('focusin',outside)
+  document.addEventListener('pointerdown',outside)
+})
+onUnmounted(() => {
+  window.removeEventListener('resize',reset)
+  document.removeEventListener('focusin',outside)
+  document.removeEventListener('pointerdown',outside)
+})
 let drag;
 let moved = false;
 
 function start(event) {
-  if (event.button !== 0) return;
+  if (event.button !== 0 || innerWidth <= 760) return;
   const bounds = event.currentTarget.getBoundingClientRect();
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, bounds };
   moved = false;
@@ -33,7 +50,7 @@ function move(event) {
   menu.value = false;
   position.value = {
     x: Math.max(8, Math.min(innerWidth - drag.bounds.width - 8, drag.bounds.left + dx)),
-    y: Math.max(8, Math.min(innerHeight - drag.bounds.height - 8, drag.bounds.top + dy)),
+    y: Math.max(8, Math.min(innerHeight - drag.bounds.height - (innerWidth <= 760 ? 88 : 8), drag.bounds.top + dy)),
   };
 }
 
@@ -45,26 +62,26 @@ function toggle(event) {
 
 <template>
   <div
-    class="floating-process-help"
+    ref="host" class="floating-process-help"
     :class="{ 'menu-from-left': position && position.x < 200, 'menu-below': position && position.y < 210 }"
     :style="style"
-    @keydown.esc="menu = false"
+    @keydown.esc="menu = false; trigger?.focus()"
   >
     <button
       type="button"
-      class="help-trigger"
+      ref="trigger" class="help-trigger"
       aria-label="办理帮助"
       :aria-expanded="menu"
       aria-controls="process-help-menu"
-      title="点击打开帮助，拖动可调整位置"
+      title="办理帮助"
       @pointerdown="start"
       @pointermove="move"
       @pointerup="drag = null"
-      @pointercancel="drag = null"
+      @pointercancel="drag = null; moved = false"
       @click="toggle"
-    ><span aria-hidden="true">?</span></button>
+    ><CircleHelp :size="22" aria-hidden="true"/></button>
     <nav v-if="menu" id="process-help-menu" class="help-menu" aria-label="办理帮助目录">
-      <button v-for="item in items" :key="item.key" type="button" @click="article = item; menu = false">
+      <button v-for="item in items" :key="item.key" type="button" @click="trigger?.focus(); article = item; menu = false">
         {{ item.label }}
       </button>
     </nav>

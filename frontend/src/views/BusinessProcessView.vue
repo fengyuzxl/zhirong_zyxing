@@ -586,6 +586,13 @@ watch(
     notice.value = "";
     if (loaded.value) save();
     await nextTick();
+    const currentButton = document.querySelector('.process-rail [aria-current="step"]')
+    if (currentButton) {
+      const strip = currentButton.closest('ol')
+      if (strip && strip.scrollWidth > strip.clientWidth) {
+        strip.scrollLeft += currentButton.getBoundingClientRect().left - strip.getBoundingClientRect().left
+      }
+    }
     stepContent.value?.scrollIntoView({ block: "start" });
     stepContent.value?.focus({ preventScroll: true });
   },
@@ -1037,7 +1044,7 @@ function exportReceipt() {
       当前角色可查看办理说明；业务操作需要普通用户或企业管理员角色。
     </p>
     <div class="process-layout">
-      <aside class="process-rail">
+      <aside class="process-rail" aria-label="办理步骤">
         <ol>
           <li v-for="(s, i) in definition.steps" :key="s.key">
             <button
@@ -1057,6 +1064,7 @@ function exportReceipt() {
         <div ref="stepContent" tabindex="-1" class="process-step-heading">
           <h2>{{ current.title }}</h2>
           <span>第 {{ index + 1 }} / {{ definition.steps.length }} 步</span>
+            <progress aria-label="当前办理步骤" :value="index + 1" :max="definition.steps.length" />
         </div>
         <div v-if="loaded" class="process-footer">
           <button v-if="index > 0" class="secondary" :disabled="busy || loading" @click="changeStep(index - 1)">上一步</button>
@@ -1097,7 +1105,7 @@ function exportReceipt() {
           >
             <div class="process-substage-head">
               <div>
-                <h4>应收款资料</h4>
+                <h3>应收款资料</h3>
                 <p v-if="!need">可选应收款 {{ sourceOptions.length }} 笔</p>
               </div>
               <button
